@@ -1,5 +1,8 @@
 package com.example.busbooking.business.service;
 
+import com.example.busbooking.business.port.cache.CacheInvalidationPublisher;
+import org.springframework.beans.factory.annotation.Autowired;
+
 import com.example.busbooking.business.command.SaveVehicleCommand;
 import com.example.busbooking.business.port.repository.OperatorRepository;
 import com.example.busbooking.business.port.repository.VehicleRepository;
@@ -18,10 +21,21 @@ import java.util.Locale;
 public class VehicleService {
     private final VehicleRepository vehicles;
     private final OperatorRepository operators;
+    private final CacheInvalidationPublisher invalidationPublisher;
 
     public VehicleService(VehicleRepository vehicles, OperatorRepository operators) {
+        this(vehicles, operators, CacheInvalidationPublisher.noOp());
+    }
+
+    @Autowired
+    public VehicleService(VehicleRepository vehicles,
+                          OperatorRepository operators,
+                          CacheInvalidationPublisher invalidationPublisher) {
         this.vehicles = vehicles;
         this.operators = operators;
+        this.invalidationPublisher = invalidationPublisher != null
+                ? invalidationPublisher
+                : CacheInvalidationPublisher.noOp();
     }
 
     @Transactional(readOnly = true)
@@ -64,7 +78,9 @@ public class VehicleService {
         if ((capacityChanged || leavesActive) && vehicles.hasOperationalTrips(vehicleId)) {
             throw new VehicleInUseException();
         }
-        return vehicles.save(replacement);
+        var saved = vehicles.save(replacement);
+        invalidationPublisher.invalidateAllTrips();
+        return saved;
     }
 
     private Vehicle validated(SaveVehicleCommand command, Long id, VehicleStatus status,

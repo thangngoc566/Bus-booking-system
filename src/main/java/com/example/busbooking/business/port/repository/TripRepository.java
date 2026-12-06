@@ -1,5 +1,7 @@
 package com.example.busbooking.business.port.repository;
 
+import com.example.busbooking.domain.model.PageRequestSpec;
+import com.example.busbooking.domain.model.PageResult;
 import com.example.busbooking.domain.model.Trip;
 
 import java.time.LocalDate;
@@ -9,6 +11,11 @@ import java.util.Optional;
 public interface TripRepository {
     List<Trip> findForAdmin(Long routeId, com.example.busbooking.domain.enums.TripStatus status, LocalDate departureDate);
 
+    default PageResult<Trip> findForAdminPage(Long routeId, com.example.busbooking.domain.enums.TripStatus status,
+                                              LocalDate departureDate, PageRequestSpec page) {
+        return PageResult.slice(findForAdmin(routeId, status, departureDate), page);
+    }
+
     Trip save(Trip trip);
 
     List<Trip> search(
@@ -16,6 +23,15 @@ public interface TripRepository {
             Long destinationId,
             LocalDate departureDate
     );
+
+    default PageResult<Trip> searchPage(
+            Long originId,
+            Long destinationId,
+            LocalDate departureDate,
+            PageRequestSpec page
+    ) {
+        return PageResult.slice(search(originId, destinationId, departureDate), page);
+    }
 
     Optional<Trip> findById(Long tripId);
 

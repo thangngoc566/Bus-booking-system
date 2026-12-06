@@ -106,6 +106,18 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 "Account is pending verification; request another code later", Map.of(), new HttpHeaders());
     }
 
+    @ExceptionHandler(IdempotencyConflictException.class)
+    public ResponseEntity<Object> idempotencyConflict(IdempotencyConflictException error, WebRequest request) {
+        return reply(request, 409, "IDEMPOTENCY_KEY_CONFLICT", error.getMessage(), Map.of(), new HttpHeaders());
+    }
+
+    @ExceptionHandler(ServiceBusyException.class)
+    public ResponseEntity<Object> serviceBusy(ServiceBusyException error, WebRequest request) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.RETRY_AFTER, String.valueOf(error.retryAfterSeconds()));
+        return reply(request, 503, "SERVICE_BUSY", error.getMessage(), Map.of(), headers);
+    }
+
     @ExceptionHandler(ForbiddenOperationException.class)
     public ResponseEntity<Object> forbidden(WebRequest request) {
         return reply(request, 403, "FORBIDDEN", "You do not have permission to perform this operation", Map.of(), new HttpHeaders());

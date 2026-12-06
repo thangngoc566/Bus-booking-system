@@ -206,3 +206,36 @@ Baseline hiệu năng GET Trip / POST Booking Pha 1 trên Kaggle CPU, script Loc
 | Port 8085/8086/5435/1025/8025/8026 bị chiếm | Dùng `docker ps`, `Get-NetTCPConnection -State Listen`; điều chỉnh cổng phù hợp trong cấu hình |
 | Chạy Java trong container không kết nối được DB | JDBC URL không được dùng `localhost` để chỉ container PostgreSQL khác; dùng tên service/network thực tế |
 
+
+---
+
+## Phase 2 Production-Like Multi-Instance Stack (Nginx + 2x Backend + Redis + Monitoring)
+
+### 1. Run Multi-Instance Stack with Docker Compose
+```bash
+cp .env.docker.example .env
+# Edit DB_PASSWORD, JWT_SECRET, EMAIL_OTP_SECRET in .env
+docker compose up -d --build
+```
+- **API Gateway (Nginx):** `http://localhost:8086` (`least_conn` across `backend-1` and `backend-2`, Gzip, Edge Rate Limit `429`, `X-Correlation-ID`)
+- **Mailpit UI (OTP inspection):** `http://localhost:8026`
+- **Actuator Health Probes:** `GET http://localhost:8086/actuator/health/liveness` and `GET http://localhost:8086/actuator/health/readiness`
+
+### 2. Enable Optional Monitoring Stack (Prometheus + Grafana)
+```bash
+docker compose --profile monitoring up -d
+```
+- **Prometheus:** `http://localhost:9090` (scrapes `backend-1:8085` and `backend-2:8085` directly on `/actuator/prometheus`, blocked from public port `8086`)
+- **Grafana:** `http://localhost:3000` (default credentials `admin` / `admin`, dashboard `Bus Booking Phase 2 - Performance & Resilience`)
+
+### 3. Phase 2 Feature Flags & Environment Variables
+| Variable | Default (`application.properties`) | Compose Value | Purpose |
+|---|---|---|---|
+| `CACHE_ENABLED` | `false` | `true` | Enable Redis Cache-Aside (`locations`, `trips`, `CurrentUserLoader`) |
+| `AUTH_RATE_LIMIT_STORE` | `memory` | `redis` | Switch between in-memory `ReentrantLock` limiter and Redis Lua limiter |
+| `EMAIL_DELIVERY_MODE` | `sync` | `async` | Switch between synchronous SMTP and Redis Streams OTP worker queue |
+| `RESILIENCE_ENABLED` | `true` | `true` | Enable Resilience4j Bulkhead (`bookingWrite`, `tripRead`, `smtp`), Retry, CircuitBreaker |
+| `REDIS_HEALTH_ENABLED` | `false` | `true` | Include Redis check in `/actuator/health/readiness` (never affects `/liveness`) |
+| `PROMETHEUS_SCRAPE_ENABLED` | `false` | `true` | Expose `/actuator/prometheus` inside the private network |
+| `LOG_FORMAT` | `plain` | `json` | Switch Logback between human-readable plain and masked single-line JSON logs |
+| `SERVER_FORWARD_HEADERS_STRATEGY` | `none` | `framework` | Honor `X-Forwarded-*` headers only behind trusted Nginx gateway |

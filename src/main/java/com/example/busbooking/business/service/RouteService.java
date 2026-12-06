@@ -1,5 +1,8 @@
 package com.example.busbooking.business.service;
 
+import com.example.busbooking.business.port.cache.CacheInvalidationPublisher;
+import org.springframework.beans.factory.annotation.Autowired;
+
 import com.example.busbooking.business.command.SaveRouteCommand;
 import com.example.busbooking.business.port.repository.LocationRepository;
 import com.example.busbooking.business.port.repository.RouteRepository;
@@ -15,10 +18,21 @@ import java.util.List;
 public class RouteService {
     private final RouteRepository routes;
     private final LocationRepository locations;
+    private final CacheInvalidationPublisher invalidationPublisher;
 
     public RouteService(RouteRepository routes, LocationRepository locations) {
+        this(routes, locations, CacheInvalidationPublisher.noOp());
+    }
+
+    @Autowired
+    public RouteService(RouteRepository routes,
+                        LocationRepository locations,
+                        CacheInvalidationPublisher invalidationPublisher) {
         this.routes = routes;
         this.locations = locations;
+        this.invalidationPublisher = invalidationPublisher != null
+                ? invalidationPublisher
+                : CacheInvalidationPublisher.noOp();
     }
 
     @Transactional(readOnly = true)
@@ -56,7 +70,9 @@ public class RouteService {
                 && routes.hasOperationalTrips(routeId)) {
             throw new RouteInUseException();
         }
-        return routes.save(replacement);
+        var saved = routes.save(replacement);
+        invalidationPublisher.invalidateAllTrips();
+        return saved;
     }
 
     private Route validated(SaveRouteCommand command, Long id, RouteStatus status) {

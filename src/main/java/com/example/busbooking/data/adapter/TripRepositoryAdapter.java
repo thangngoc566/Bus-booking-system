@@ -4,7 +4,11 @@ import com.example.busbooking.business.port.repository.TripRepository;
 import com.example.busbooking.data.entity.TripEntity;
 import com.example.busbooking.data.mapper.TripPersistenceMapper;
 import com.example.busbooking.data.repository.SpringDataTripRepository;
+import com.example.busbooking.domain.model.PageRequestSpec;
+import com.example.busbooking.domain.model.PageResult;
 import com.example.busbooking.domain.model.Trip;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
@@ -38,6 +42,22 @@ public class TripRepositoryAdapter implements TripRepository {
     }
 
     @Override
+    public PageResult<Trip> findForAdminPage(Long routeId, com.example.busbooking.domain.enums.TripStatus status,
+                                             LocalDate departureDate, PageRequestSpec page) {
+        Page<TripEntity> result = springDataTripRepository.findForAdminPage(routeId, status,
+                departureDate == null ? null : departureDate.atStartOfDay(),
+                departureDate == null ? null : departureDate.plusDays(1).atStartOfDay(),
+                routeId == null, status == null, departureDate == null,
+                PageRequest.of(page.page(), page.size()));
+        return new PageResult<>(
+                result.getContent().stream().map(tripPersistenceMapper::toDomain).toList(),
+                result.getTotalElements(),
+                page.page(),
+                page.size()
+        );
+    }
+
+    @Override
     public Trip save(Trip trip) {
         TripEntity entity = trip.getId() == null ? new TripEntity()
                 : springDataTripRepository.findById(trip.getId()).orElseThrow();
@@ -67,6 +87,26 @@ public class TripRepositoryAdapter implements TripRepository {
         return entities.stream()
                 .map(tripPersistenceMapper::toDomain)
                 .toList();
+    }
+
+    @Override
+    public PageResult<Trip> searchPage(Long originId, Long destinationId, LocalDate departureDate, PageRequestSpec page) {
+        Page<TripEntity> result = springDataTripRepository.searchFilteredPage(
+                originId,
+                destinationId,
+                departureDate == null ? null : departureDate.atStartOfDay(),
+                departureDate == null ? null : departureDate.plusDays(1).atStartOfDay(),
+                originId == null,
+                destinationId == null,
+                departureDate == null,
+                PageRequest.of(page.page(), page.size())
+        );
+        return new PageResult<>(
+                result.getContent().stream().map(tripPersistenceMapper::toDomain).toList(),
+                result.getTotalElements(),
+                page.page(),
+                page.size()
+        );
     }
 
     @Override

@@ -1,5 +1,10 @@
 package com.example.busbooking.business.service;
 
+import com.example.busbooking.business.port.cache.CacheInvalidationPublisher;
+import com.example.busbooking.business.port.cache.ReadCachePort;
+import com.example.busbooking.business.port.resilience.BulkheadExecutor;
+import org.springframework.beans.factory.annotation.Autowired;
+
 import com.example.busbooking.business.port.repository.TripRepository;
 import com.example.busbooking.business.port.repository.RouteRepository;
 import com.example.busbooking.business.port.repository.VehicleRepository;
@@ -10,6 +15,8 @@ import com.example.busbooking.domain.model.Vehicle;
 import com.example.busbooking.domain.exception.BusinessException;
 import com.example.busbooking.domain.exception.TripConflictException;
 import com.example.busbooking.domain.exception.ResourceNotFoundException;
+import com.example.busbooking.domain.model.PageRequestSpec;
+import com.example.busbooking.domain.model.PageResult;
 import com.example.busbooking.domain.model.Trip;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,13 +31,39 @@ public class TripService {
     private final RouteRepository routeRepository;
     private final VehicleRepository vehicleRepository;
     private final BookingRepository bookingRepository;
+    private final ReadCachePort readCache;
+    private final CacheInvalidationPublisher invalidationPublisher;
+    private final BulkheadExecutor bulkheadExecutor;
 
     public TripService(TripRepository tripRepository, RouteRepository routeRepository,
                        VehicleRepository vehicleRepository, BookingRepository bookingRepository) {
+        this(tripRepository, routeRepository, vehicleRepository, bookingRepository,
+                ReadCachePort.noOp(), CacheInvalidationPublisher.noOp(), BulkheadExecutor.noOp());
+    }
+
+    public TripService(TripRepository tripRepository, RouteRepository routeRepository,
+                       VehicleRepository vehicleRepository, BookingRepository bookingRepository,
+                       ReadCachePort readCache, CacheInvalidationPublisher invalidationPublisher) {
+        this(tripRepository, routeRepository, vehicleRepository, bookingRepository,
+                readCache, invalidationPublisher, BulkheadExecutor.noOp());
+    }
+
+    @Autowired
+    public TripService(TripRepository tripRepository, RouteRepository routeRepository,
+                       VehicleRepository vehicleRepository, BookingRepository bookingRepository,
+                       ReadCachePort readCache, CacheInvalidationPublisher invalidationPublisher,
+                       BulkheadExecutor bulkheadExecutor) {
         this.tripRepository = tripRepository;
         this.routeRepository = routeRepository;
         this.vehicleRepository = vehicleRepository;
         this.bookingRepository = bookingRepository;
+        this.readCache = readCache != null ? readCache : ReadCachePort.noOp();
+        this.invalidationPublisher = invalidationPublisher != null
+                ? invalidationPublisher
+                : CacheInvalidationPublisher.noOp();
+        this.bulkheadExecutor = bulkheadExecutor != null
+                ? bulkheadExecutor
+                : BulkheadExecutor.noOp();
     }
 
     @Transactional(readOnly = true)
@@ -38,12 +71,20 @@ public class TripService {
         return tripRepository.findForAdmin(routeId, status, departureDate);
     }
 
+    @Transactional(readOnly = true)
+    public PageResult<Trip> listForAdminPage(Long routeId, TripStatus status, LocalDate departureDate,
+                                             PageRequestSpec page) {
+        return tripRepository.findForAdminPage(routeId, status, departureDate, page);
+    }
+
     @Transactional
     public Trip create(SaveTripCommand command) {
         Vehicle vehicle = validate(command);
-        return tripRepository.save(new Trip(null, command.routeId(), command.vehicleId(),
+        Trip saved = tripRepository.save(new Trip(null, command.routeId(), command.vehicleId(),
                 command.departureTime(), command.arrivalTime(), command.price(),
                 vehicle.seatCapacity(), TripStatus.SCHEDULED));
+        invalidationPublisher.invalidateAllTrips();
+        return saved;
     }
 
     @Transactional
@@ -60,8 +101,10 @@ public class TripService {
             }
             availableSeats = vehicle.seatCapacity() - (int) confirmedSeats;
         }
-        return tripRepository.save(new Trip(tripId, command.routeId(), command.vehicleId(),
+        Trip saved = tripRepository.save(new Trip(tripId, command.routeId(), command.vehicleId(),
                 command.departureTime(), command.arrivalTime(), command.price(), availableSeats, current.getStatus()));
+        invalidationPublisher.invalidateTrip(tripId);
+        return saved;
     }
 
     private Trip lockedTrip(Long tripId) {
@@ -78,9 +121,11 @@ public class TripService {
         if (bookingRepository.countConfirmedSeats(tripId) > 0) {
             throw new TripConflictException("Trip has confirmed bookings and cannot be cancelled");
         }
-        return tripRepository.save(new Trip(tripId, current.getRouteId(), current.getVehicleId(),
+        Trip saved = tripRepository.save(new Trip(tripId, current.getRouteId(), current.getVehicleId(),
                 current.getDepartureTime(), current.getArrivalTime(), current.getPrice(),
                 current.getAvailableSeats(), TripStatus.CANCELLED));
+        invalidationPublisher.invalidateTrip(tripId);
+        return saved;
     }
 
     private void requireScheduled(Trip trip) {
@@ -116,19 +161,42 @@ public class TripService {
             Long destinationId,
             LocalDate departureDate) {
 
-        return tripRepository.search(
-                originId,
-                destinationId,
-                departureDate
-        );
+        return readCache.getTripSearch(originId, destinationId, departureDate)
+                .orElseGet(() -> bulkheadExecutor.execute(BulkheadExecutor.TRIP_READ, () -> {
+                    List<Trip> result = tripRepository.search(
+                            originId,
+                            destinationId,
+                            departureDate
+                    );
+                    readCache.putTripSearch(originId, destinationId, departureDate, result);
+                    return result;
+                }));
+    }
+
+    public PageResult<Trip> searchTripsPage(
+            Long originId,
+            Long destinationId,
+            LocalDate departureDate,
+            PageRequestSpec page) {
+        return readCache.getTripSearchPage(originId, destinationId, departureDate, page)
+                .orElseGet(() -> bulkheadExecutor.execute(BulkheadExecutor.TRIP_READ, () -> {
+                    PageResult<Trip> result = tripRepository.searchPage(originId, destinationId, departureDate, page);
+                    readCache.putTripSearchPage(originId, destinationId, departureDate, page, result);
+                    return result;
+                }));
     }
 
     public Trip getTripById(Long tripId) {
-        return tripRepository.findById(tripId)
-                .orElseThrow(() ->
-                        new ResourceNotFoundException(
-                                "Trip not found with id: " + tripId
-                        )
-                );
+        return readCache.getTripDetail(tripId)
+                .orElseGet(() -> bulkheadExecutor.execute(BulkheadExecutor.TRIP_READ, () -> {
+                    Trip trip = tripRepository.findById(tripId)
+                            .orElseThrow(() ->
+                                    new ResourceNotFoundException(
+                                            "Trip not found with id: " + tripId
+                                    )
+                            );
+                    readCache.putTripDetail(tripId, trip);
+                    return trip;
+                }));
     }
 }

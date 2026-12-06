@@ -7,7 +7,11 @@ import com.example.busbooking.data.repository.SpringDataLocationRepository;
 import com.example.busbooking.domain.exception.DuplicateLocationException;
 import com.example.busbooking.domain.exception.ResourceNotFoundException;
 import com.example.busbooking.domain.model.Location;
+import com.example.busbooking.domain.model.PageRequestSpec;
+import com.example.busbooking.domain.model.PageResult;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.Optional;
@@ -25,6 +29,17 @@ public class LocationRepositoryAdapter implements LocationRepository {
     @Override
     public List<Location> search(String query) {
         return repository.search(query).stream().map(mapper::toDomain).toList();
+    }
+
+    @Override
+    public PageResult<Location> searchPage(String query, PageRequestSpec page) {
+        Page<LocationEntity> result = repository.searchPage(query, PageRequest.of(page.page(), page.size()));
+        return new PageResult<>(
+                result.getContent().stream().map(mapper::toDomain).toList(),
+                result.getTotalElements(),
+                page.page(),
+                page.size()
+        );
     }
 
     @Override

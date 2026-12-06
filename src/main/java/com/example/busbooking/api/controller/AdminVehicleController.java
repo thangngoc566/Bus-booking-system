@@ -5,6 +5,7 @@ import com.example.busbooking.api.mapper.VehicleDtoMapper;
 import com.example.busbooking.business.service.VehicleService;
 import com.example.busbooking.domain.enums.VehicleStatus;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -34,6 +35,7 @@ public class AdminVehicleController {
 
     @PostMapping
     @Operation(summary = "Create an active vehicle")
+    @ApiResponse(responseCode = "201", description = "Vehicle created")
     public ResponseEntity<VehicleResponse> create(@Valid @RequestBody CreateVehicleRequest request) {
         VehicleResponse response = mapper.toResponse(service.create(request.toCommand()));
         return ResponseEntity.created(URI.create("/api/admin/vehicles/" + response.id())).body(response);

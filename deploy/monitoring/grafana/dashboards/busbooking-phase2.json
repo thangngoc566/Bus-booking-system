@@ -1,0 +1,88 @@
+{
+  "id": null,
+  "uid": "busbooking-phase2",
+  "title": "Bus Booking Phase 2 - Performance & Resilience",
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "HTTP Throughput (RPS)",
+      "gridPos": { "x": 0, "y": 0, "w": 8, "h": 8 },
+      "targets": [
+        { "expr": "sum(rate(http_server_requests_seconds_count[1m])) by (status)", "legendFormat": "HTTP {{status}}" }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "HTTP p95 Latency (s)",
+      "gridPos": { "x": 8, "y": 0, "w": 8, "h": 8 },
+      "targets": [
+        { "expr": "histogram_quantile(0.95, sum(rate(http_server_requests_seconds_bucket[1m])) by (le, uri))", "legendFormat": "p95 {{uri}}" }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "HikariCP Active & Pending Connections",
+      "gridPos": { "x": 16, "y": 0, "w": 8, "h": 8 },
+      "targets": [
+        { "expr": "hikaricp_connections_active", "legendFormat": "Active {{instance}}" },
+        { "expr": "hikaricp_connections_pending", "legendFormat": "Pending {{instance}}" }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Redis Read Cache Hits vs Misses",
+      "gridPos": { "x": 0, "y": 8, "w": 8, "h": 8 },
+      "targets": [
+        { "expr": "sum(rate(busbooking_cache_requests_total[1m])) by (cache, result)", "legendFormat": "{{cache}} {{result}}" }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Resilience4j Bulkhead & Circuit Breaker",
+      "gridPos": { "x": 8, "y": 8, "w": 8, "h": 8 },
+      "targets": [
+        { "expr": "resilience4j_bulkhead_available_concurrent_calls", "legendFormat": "Bulkhead avail {{name}}" },
+        { "expr": "resilience4j_circuitbreaker_state", "legendFormat": "CB {{name}} {{state}}" }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Email OTP Stream Queue & DLQ",
+      "gridPos": { "x": 16, "y": 8, "w": 8, "h": 8 },
+      "targets": [
+        { "expr": "sum(rate(busbooking_email_queue_enqueued_total[1m]))", "legendFormat": "Enqueued/s" },
+        { "expr": "sum(rate(busbooking_email_queue_delivered_total[1m]))", "legendFormat": "Delivered/s" },
+        { "expr": "sum(increase(busbooking_email_queue_dlq_total[5m]))", "legendFormat": "DLQ (5m)" }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "JVM Memory Used & Process CPU",
+      "gridPos": { "x": 0, "y": 16, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "sum(jvm_memory_used_bytes{area=\"heap\"}) by (instance)", "legendFormat": "Heap {{instance}}" },
+        { "expr": "process_cpu_usage * 100", "legendFormat": "CPU% {{instance}}" }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Distributed Auth Rate Limit Decisions",
+      "gridPos": { "x": 12, "y": 16, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "sum(rate(busbooking_ratelimit_decisions_total[1m])) by (outcome)", "legendFormat": "{{outcome}}" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+global:
+  scrape_interval: 10s
+  evaluation_interval: 10s
+
+scrape_configs:
+  - job_name: busbooking-backend
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets:
+          - backend-1:8085
+          - backend-2:8085
+        labels:
+          application: busbooking

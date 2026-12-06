@@ -12,6 +12,7 @@ import com.example.busbooking.business.port.repository.VehicleRepository;
 import com.example.busbooking.business.port.resilience.BulkheadExecutor;
 import com.example.busbooking.business.service.LocationService;
 import com.example.busbooking.business.service.TripService;
+import com.example.busbooking.config.CacheConfig;
 import com.example.busbooking.data.cache.CacheInvalidationEvents;
 import com.example.busbooking.data.cache.CacheInvalidationListener;
 import com.example.busbooking.domain.enums.RoleName;
@@ -24,12 +25,19 @@ import com.example.busbooking.domain.model.User;
 import com.example.busbooking.security.AuthenticatedPrincipal;
 import com.example.busbooking.security.CurrentUserLoader;
 import com.example.busbooking.security.UserIdentityCache;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.core.env.MapPropertySource;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -129,5 +137,28 @@ class CacheAsideAndInvalidationTest {
         AuthenticatedPrincipal loaded = loader.loadById(6L);
         assertEquals(6L, loaded.userId());
         verify(identityCache).put(loaded);
+    }
+
+    @Test
+    void cacheConfig_resolvesDistinctBeansWhenRedisCacheEnabled() {
+        try (AnnotationConfigApplicationContext ctx = new AnnotationConfigApplicationContext()) {
+            ctx.getEnvironment().getPropertySources().addFirst(
+                    new MapPropertySource("testCacheProps", Map.of("busbooking.cache.enabled", "true")));
+            ctx.registerBean("stringRedisTemplate", StringRedisTemplate.class, () -> mock(StringRedisTemplate.class));
+            ctx.registerBean("objectMapper", ObjectMapper.class, () -> new ObjectMapper());
+            ctx.registerBean("meterRegistry", MeterRegistry.class, () -> new SimpleMeterRegistry());
+            ctx.register(CacheConfig.class);
+            ctx.refresh();
+
+            ReadCachePort readCache = ctx.getBean(ReadCachePort.class);
+            UserIdentityCache userCache = ctx.getBean(UserIdentityCache.class);
+            CacheInvalidationListener listener = ctx.getBean(CacheInvalidationListener.class);
+
+            assertNotNull(readCache);
+            assertNotNull(userCache);
+            assertNotNull(listener);
+            assertFalse(readCache instanceof UserIdentityCache);
+            assertFalse(userCache instanceof ReadCachePort);
+        }
     }
 }

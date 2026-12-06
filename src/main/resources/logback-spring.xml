@@ -2,8 +2,8 @@
 <configuration>
     <springProperty scope="context" name="APP_NAME" source="spring.application.name" defaultValue="busbooking"/>
     <conversionRule conversionWord="maskedMsg"
-                    converterClass="com.example.busbooking.config.SensitiveDataMaskingConverter"/>
+                    class="com.example.busbooking.config.SensitiveDataMaskingConverter"/>
     <conversionRule conversionWord="jsonMaskedMsg"
-                    converterClass="com.example.busbooking.config.SensitiveDataMaskingConverter$JsonEscapedMessageConverter"/>
+                    class="com.example.busbooking.config.SensitiveDataMaskingConverter$JsonEscapedMessageConverter"/>
     <include resource="logback-${LOG_FORMAT:-plain}.xml"/>
 </configuration>

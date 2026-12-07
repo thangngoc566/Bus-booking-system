@@ -116,3 +116,20 @@ Khi kết nối database thành công, **Flyway kiểm tra/áp dụng các migra
 - **Monitoring và logging:** Bổ sung metric độ trễ API, lỗi, connection pool và thời gian chờ khóa để hỗ trợ phát hiện điểm nghẽn. Chuẩn hóa log có mã liên kết request và cảnh báo, đồng thời che thông tin nhạy cảm.
 - **Mở rộng, Docker và CI/CD:** Trên nền Dockerfile/Compose hiện có, chuẩn hóa cấu hình triển khai, bổ sung health check cho backend và pipeline kiểm thử, build image, triển khai. Trước khi chạy nhiều backend instance, cần đưa bộ đếm rate limit đang lưu trong bộ nhớ sang cơ chế dùng chung.
 - **Kiểm thử tải và bảo mật:** Mở rộng baseline Locust bằng dữ liệu lớn hơn, nhiều tài khoản, tải hỗn hợp đọc/ghi và tranh chấp trên cùng chuyến, kết hợp kiểm tra tính nhất quán ghế. Bổ sung kiểm thử bảo mật tự động và quét dependency để mở rộng độ bao phủ cho JWT, OTP, phân quyền và rate limit đã có.
+
+---
+
+## Phase 2 Architecture Upgrade (Non-Functional Requirements)
+
+Phase 2 upgrades scalability, latency, reliability, observability, edge security, and deployability while preserving 100% of the 32 Phase 1 REST API contracts and never modifying Flyway migrations `V1`–`V16`:
+
+- **Database & Runtime (`V17`, `V18`, Virtual Threads):** Restored FK indexes (`idx_routes_destination_id`, `idx_vehicles_operator_id`, `idx_trips_vehicle_id`, `idx_trips_route_id`) and added composite search/history indexes (`idx_trips_route_departure`, `idx_bookings_user_booked_at`, `idx_bookings_trip_status`), `booking_idempotency_keys` table (`V18`), DB-level optional pagination (`page`, `size` with `X-Total-Count`, `X-Page`, `X-Size`), Java 21 Virtual Threads, and HikariCP timeouts.
+- **Distributed State with Redis 7:** Cache-Aside + `@TransactionalEventListener(AFTER_COMMIT)` invalidation + short TTL (`locations`, `trips`, `CurrentUserLoader`), plus atomic Lua `RedisAuthRequestRateLimiter` with safe local fallback.
+- **Reliability & Resilience4j:** Optional `Idempotency-Key` header on `POST /api/bookings` (returns `409 Conflict` on payload mismatch while preserving `201 Created` ACID `PESSIMISTIC_WRITE` booking), Resilience4j `Bulkhead` / `Retry` / `CircuitBreaker`, and Redis Streams Queue-Based Load Leveling for async Email OTP delivery (`EMAIL_DELIVERY_MODE=async`) with DLQ omitting raw OTPs.
+- **Gateway, Multi-Instance & Observability:** Nginx API Gateway on port `8086` balancing `backend-1` & `backend-2` (`least_conn`, Gzip, edge `limit_req` `429`, `X-Correlation-ID`, `/actuator/prometheus` blocked publicly), Actuator `/actuator/health/liveness` & `/readiness`, masked JSON logging (`LOG_FORMAT=json`), Prometheus + Grafana (`--profile monitoring`), and GitHub Actions CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)).
+
+### Phase 2 Documentation & Benchmark Suite
+- [ASRs & Bottleneck Analysis](docs/phase2/01-asr-and-bottlenecks.md)
+- [Architecture Decisions (ADRs)](docs/phase2/02-architecture-decisions.md)
+- [Before/After Evaluation, Traceability & Oral Defense Q&A](docs/phase2/03-phase2-architecture-and-evaluation.md)
+- [Kaggle CPU Native Linux Before/After Benchmark Suite](load-tests/phase2/README.md)

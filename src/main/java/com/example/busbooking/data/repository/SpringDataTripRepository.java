@@ -3,6 +3,8 @@ package com.example.busbooking.data.repository;
 
 import com.example.busbooking.data.entity.TripEntity;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -31,6 +33,29 @@ public interface SpringDataTripRepository
     List<TripEntity> findForAdmin(Long routeId, com.example.busbooking.domain.enums.TripStatus status,
                                   LocalDateTime start, LocalDateTime end,
                                   boolean skipRoute, boolean skipStatus, boolean skipDate);
+
+    @Query(value = """
+        SELECT t FROM TripEntity t
+        JOIN FETCH t.route r
+        JOIN FETCH r.origin
+        JOIN FETCH r.destination
+        JOIN FETCH t.vehicle v
+        JOIN FETCH v.operator
+        WHERE (:skipRoute = true OR t.routeId = :routeId)
+          AND (:skipStatus = true OR t.status = :status)
+          AND (:skipDate = true OR (t.departureTime >= :start AND t.departureTime < :end))
+        ORDER BY t.departureTime ASC, t.id ASC
+        """,
+        countQuery = """
+        SELECT COUNT(t.id) FROM TripEntity t
+        WHERE (:skipRoute = true OR t.routeId = :routeId)
+          AND (:skipStatus = true OR t.status = :status)
+          AND (:skipDate = true OR (t.departureTime >= :start AND t.departureTime < :end))
+        """)
+    Page<TripEntity> findForAdminPage(Long routeId, com.example.busbooking.domain.enums.TripStatus status,
+                                      LocalDateTime start, LocalDateTime end,
+                                      boolean skipRoute, boolean skipStatus, boolean skipDate,
+                                      Pageable pageable);
 
     // Giữ nguyên API mà RepositoryAdapter đang sử dụng
     default List<TripEntity> search(
@@ -73,7 +98,7 @@ public interface SpringDataTripRepository
                   AND t.departureTime < :departureDateEnd
               )
           )
-        ORDER BY t.departureTime ASC
+        ORDER BY t.departureTime ASC, t.id ASC
         """)
     List<TripEntity> searchFiltered(
             @Param("originId") Long originId,
@@ -83,6 +108,50 @@ public interface SpringDataTripRepository
             @Param("skipOrigin") boolean skipOrigin,
             @Param("skipDestination") boolean skipDestination,
             @Param("skipDate") boolean skipDate
+    );
+
+    @Query(value = """
+        SELECT t
+        FROM TripEntity t
+        JOIN FETCH t.route r
+        JOIN FETCH r.origin
+        JOIN FETCH r.destination
+        JOIN FETCH t.vehicle v
+        JOIN FETCH v.operator
+        WHERE (:skipOrigin = true OR r.origin.id = :originId)
+          AND (:skipDestination = true OR r.destination.id = :destinationId)
+          AND (
+              :skipDate = true
+              OR (
+                  t.departureTime >= :departureDate
+                  AND t.departureTime < :departureDateEnd
+              )
+          )
+        ORDER BY t.departureTime ASC, t.id ASC
+        """,
+        countQuery = """
+        SELECT COUNT(t.id)
+        FROM TripEntity t
+        JOIN t.route r
+        WHERE (:skipOrigin = true OR r.origin.id = :originId)
+          AND (:skipDestination = true OR r.destination.id = :destinationId)
+          AND (
+              :skipDate = true
+              OR (
+                  t.departureTime >= :departureDate
+                  AND t.departureTime < :departureDateEnd
+              )
+          )
+        """)
+    Page<TripEntity> searchFilteredPage(
+            @Param("originId") Long originId,
+            @Param("destinationId") Long destinationId,
+            @Param("departureDate") LocalDateTime departureDate,
+            @Param("departureDateEnd") LocalDateTime departureDateEnd,
+            @Param("skipOrigin") boolean skipOrigin,
+            @Param("skipDestination") boolean skipDestination,
+            @Param("skipDate") boolean skipDate,
+            Pageable pageable
     );
 
     @Query("""

@@ -9,6 +9,7 @@ import com.example.busbooking.business.service.EmailVerificationService;
 import com.example.busbooking.security.CurrentUserLoader;
 import com.example.busbooking.security.JwtProperties;
 import com.example.busbooking.security.JwtService;
+import com.example.busbooking.security.UserIdentityCache;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -23,7 +24,9 @@ public class AuthConfig {
     }
 
     @Bean
-    public CurrentUserLoader currentUserLoader(UserRepository users) { return new CurrentUserLoader(users); }
+    public CurrentUserLoader currentUserLoader(UserRepository users, UserIdentityCache userIdentityCache) {
+        return new CurrentUserLoader(users, userIdentityCache);
+    }
 
     @Bean
     public AuthService authService(UserRepository users, RoleRepository roles, PasswordHasher passwords,

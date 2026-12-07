@@ -5,6 +5,7 @@ import com.example.busbooking.api.mapper.OperatorDtoMapper;
 import com.example.busbooking.business.service.OperatorService;
 import com.example.busbooking.domain.enums.OperatorStatus;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -33,6 +34,7 @@ public class AdminOperatorController {
 
     @PostMapping
     @Operation(summary = "Create an active bus operator")
+    @ApiResponse(responseCode = "201", description = "Operator created")
     public ResponseEntity<OperatorResponse> create(@Valid @RequestBody CreateOperatorRequest request) {
         OperatorResponse response = mapper.toResponse(service.create(request.toCommand()));
         return ResponseEntity.created(URI.create("/api/admin/operators/" + response.id())).body(response);

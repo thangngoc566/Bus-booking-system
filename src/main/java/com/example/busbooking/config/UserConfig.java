@@ -1,6 +1,7 @@
 package com.example.busbooking.config;
 
 import com.example.busbooking.business.command.RegisterCommand;
+import com.example.busbooking.business.port.cache.CacheInvalidationPublisher;
 import com.example.busbooking.business.port.repository.*;
 import com.example.busbooking.business.port.security.PasswordHasher;
 import com.example.busbooking.business.service.*;
@@ -13,9 +14,12 @@ import org.springframework.core.env.Environment;
 @Configuration
 @EnableConfigurationProperties(BootstrapSuperAdminProperties.class)
 public class UserConfig {
-    @Bean public UserService userService(UserRepository users) { return new UserService(users); }
-    @Bean public RoleManagementService roleManagementService(UserRepository users, RoleManagementRepository roles) {
-        return new RoleManagementService(users, roles);
+    @Bean public UserService userService(UserRepository users, CacheInvalidationPublisher invalidationPublisher) {
+        return new UserService(users, invalidationPublisher);
+    }
+    @Bean public RoleManagementService roleManagementService(UserRepository users, RoleManagementRepository roles,
+                                                              CacheInvalidationPublisher invalidationPublisher) {
+        return new RoleManagementService(users, roles, invalidationPublisher);
     }
     @Bean public BootstrapSuperAdminService bootstrapSuperAdminService(UserRepository users, RoleRepository roles,
             PasswordHasher passwords, EmailVerificationService verification) {

@@ -1,0 +1,61 @@
+name: Bus Booking CI
+
+on:
+  push:
+    branches: [ main, master, develop, "phase2/**" ]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: busbooking_test
+          POSTGRES_USER: busbooking_test
+          POSTGRES_PASSWORD: TestOnlyBusBooking_2026
+        ports:
+          - 55433:5432
+        options: >-
+          --health-cmd "pg_isready -U busbooking_test -d busbooking_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Run Maven unit and PostgreSQL integration tests
+        env:
+          TEST_DB_URL: jdbc:postgresql://localhost:55433/busbooking_test
+          TEST_DB_USERNAME: busbooking_test
+          TEST_DB_PASSWORD: TestOnlyBusBooking_2026
+          SPRING_DATA_REDIS_HOST: localhost
+          SPRING_DATA_REDIS_PORT: 6379
+        run: ./mvnw -B test
+
+      - name: Package application JAR
+        run: ./mvnw -B -DskipTests package
+
+      - name: Verify Docker image build
+        run: docker build -t busbooking:ci .

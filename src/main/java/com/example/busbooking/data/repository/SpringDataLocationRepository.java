@@ -1,6 +1,8 @@
 package com.example.busbooking.data.repository;
 
 import com.example.busbooking.data.entity.LocationEntity;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -16,6 +18,24 @@ public interface SpringDataLocationRepository extends JpaRepository<LocationEnti
             ORDER BY lower(province), lower(name), id
             """, nativeQuery = true)
     List<LocationEntity> search(@Param("query") String query);
+
+    @Query(value = """
+            SELECT * FROM locations
+            WHERE :query = ''
+               OR position(lower(:query) in lower(name)) > 0
+               OR position(lower(:query) in lower(province)) > 0
+               OR position(lower(:query) in lower(address)) > 0
+            ORDER BY lower(province), lower(name), id
+            """,
+            countQuery = """
+            SELECT COUNT(*) FROM locations
+            WHERE :query = ''
+               OR position(lower(:query) in lower(name)) > 0
+               OR position(lower(:query) in lower(province)) > 0
+               OR position(lower(:query) in lower(address)) > 0
+            """,
+            nativeQuery = true)
+    Page<LocationEntity> searchPage(@Param("query") String query, Pageable pageable);
 
     boolean existsByNameIgnoreCaseAndProvinceIgnoreCaseAndAddressIgnoreCase(
             String name, String province, String address);

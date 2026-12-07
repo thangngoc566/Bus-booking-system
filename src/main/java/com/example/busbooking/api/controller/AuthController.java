@@ -51,6 +51,7 @@ public class AuthController {
 
     @PostMapping("/login")
     @Operation(summary = "Login after email verification and receive an access JWT")
+    @ApiResponse(responseCode = "200", description = "Authenticated JWT issued")
     public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(mapper.login(auth.login(mapper.command(request))));
     }
@@ -76,6 +77,7 @@ public class AuthController {
     @GetMapping("/me")
     @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Read the current authenticated account")
+    @ApiResponse(responseCode = "200", description = "Current authenticated user")
     public ResponseEntity<CurrentUserResponse> me(@AuthenticationPrincipal AuthenticatedPrincipal principal) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(mapper.currentUser(auth.currentUser(principal.userId())));

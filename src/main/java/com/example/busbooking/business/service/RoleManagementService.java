@@ -1,5 +1,6 @@
 package com.example.busbooking.business.service;
 
+import com.example.busbooking.business.port.cache.CacheInvalidationPublisher;
 import com.example.busbooking.business.port.repository.RoleManagementRepository;
 import com.example.busbooking.business.port.repository.UserRepository;
 import com.example.busbooking.business.result.AuthenticatedUser;
@@ -10,8 +11,19 @@ import com.example.busbooking.domain.model.User;
 public class RoleManagementService {
     private final UserRepository users;
     private final RoleManagementRepository roles;
+    private final CacheInvalidationPublisher invalidationPublisher;
+
     public RoleManagementService(UserRepository users, RoleManagementRepository roles) {
-        this.users = users; this.roles = roles;
+        this(users, roles, CacheInvalidationPublisher.noOp());
+    }
+
+    public RoleManagementService(UserRepository users, RoleManagementRepository roles,
+                                 CacheInvalidationPublisher invalidationPublisher) {
+        this.users = users;
+        this.roles = roles;
+        this.invalidationPublisher = invalidationPublisher != null
+                ? invalidationPublisher
+                : CacheInvalidationPublisher.noOp();
     }
 
     public AuthenticatedUser changeRole(Long actorId, Long targetId, RoleName role) {
@@ -29,6 +41,8 @@ public class RoleManagementService {
             throw new AccountNotEligibleException();
         }
         // Adapter rechecks both accounts with row locks before changing only role_id.
-        return AuthenticatedUser.from(roles.changeRole(actorId, targetId, role));
+        AuthenticatedUser updated = AuthenticatedUser.from(roles.changeRole(actorId, targetId, role));
+        invalidationPublisher.invalidateUser(targetId);
+        return updated;
     }
 }

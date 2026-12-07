@@ -1,5 +1,8 @@
 package com.example.busbooking.business.service;
 
+import com.example.busbooking.business.port.cache.CacheInvalidationPublisher;
+import org.springframework.beans.factory.annotation.Autowired;
+
 import com.example.busbooking.business.command.SaveOperatorCommand;
 import com.example.busbooking.business.port.repository.OperatorRepository;
 import com.example.busbooking.domain.enums.OperatorStatus;
@@ -12,9 +15,18 @@ import java.util.List;
 @Service
 public class OperatorService {
     private final OperatorRepository operators;
+    private final CacheInvalidationPublisher invalidationPublisher;
 
     public OperatorService(OperatorRepository operators) {
+        this(operators, CacheInvalidationPublisher.noOp());
+    }
+
+    @Autowired
+    public OperatorService(OperatorRepository operators, CacheInvalidationPublisher invalidationPublisher) {
         this.operators = operators;
+        this.invalidationPublisher = invalidationPublisher != null
+                ? invalidationPublisher
+                : CacheInvalidationPublisher.noOp();
     }
 
     @Transactional(readOnly = true)
@@ -45,7 +57,9 @@ public class OperatorService {
                 && operators.hasOperationalDependencies(operatorId)) {
             throw new OperatorInUseException();
         }
-        return operators.save(replacement);
+        var saved = operators.save(replacement);
+        invalidationPublisher.invalidateAllTrips();
+        return saved;
     }
 
     private void requireUnique(Operator operator, Long excludedId) {

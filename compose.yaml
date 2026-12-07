@@ -1,69 +1,152 @@
+x-backend-common: &backend-common
+  build:
+    context: .
+    dockerfile: Dockerfile
+  restart: unless-stopped
+  expose:
+    - "8085"
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+    mailpit:
+      condition: service_started
+  healthcheck:
+    test: ["CMD-SHELL", "curl -fsS http://localhost:8085/actuator/health/readiness || exit 1"]
+    interval: 10s
+    timeout: 3s
+    retries: 10
+    start_period: 30s
+
 services:
   postgres:
     image: postgres:16
     container_name: busbooking-db
     restart: unless-stopped
-
+    command:
+      - postgres
+      - -c
+      - max_connections=150
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - work_mem=8MB
     environment:
       POSTGRES_DB: busbooking_dev_fresh
       POSTGRES_USER: busbooking_user
       POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD_required}
-
     ports:
       - "5435:5432"
-
     volumes:
       - busbooking_data:/var/lib/postgresql/data
-
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U busbooking_user -d busbooking_dev_fresh"]
       interval: 5s
       timeout: 5s
       retries: 10
 
-  backend:
-    build:
-      context: .
-      dockerfile: Dockerfile
-
-    container_name: busbooking-backend
+  redis:
+    image: redis:7-alpine
+    container_name: busbooking-redis
     restart: unless-stopped
-
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
     ports:
-      - "8086:8085"
-
-    environment:
-      SPRING_PROFILES_ACTIVE: dev
-
-      DB_URL: jdbc:postgresql://postgres:5432/busbooking_dev_fresh
-      DB_USERNAME: busbooking_user
-      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD_required}
-
-      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET_required}
-      EMAIL_OTP_SECRET: ${EMAIL_OTP_SECRET:?EMAIL_OTP_SECRET_required}
-
-      SMTP_HOST: mailpit
-      SMTP_PORT: 1025
-      SMTP_AUTH: "false"
-      SMTP_STARTTLS: "false"
-      SMTP_FROM: no-reply@busbooking.local
-
-      BOOTSTRAP_SUPER_ADMIN_ENABLED: "false"
-
-      JAVA_TOOL_OPTIONS: "-Duser.timezone=Asia/Ho_Chi_Minh"
-
-    depends_on:
-      postgres:
-        condition: service_healthy
-      mailpit:
-        condition: service_started
+      - "6379:6379"
+    volumes:
+      - busbooking_redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   mailpit:
     image: axllent/mailpit:latest
     container_name: busbooking-docker-mailpit
-
     ports:
       - "8026:8025"
 
+  backend-1:
+    <<: *backend-common
+    container_name: busbooking-backend-1
+    environment: &backend-env
+      SPRING_PROFILES_ACTIVE: dev
+      HOSTNAME: backend-1
+      DB_URL: jdbc:postgresql://postgres:5432/busbooking_dev_fresh
+      DB_USERNAME: busbooking_user
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD_required}
+      DB_POOL_MAX_SIZE: "25"
+      DB_POOL_MIN_IDLE: "5"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      CACHE_ENABLED: "true"
+      AUTH_RATE_LIMIT_STORE: redis
+      EMAIL_DELIVERY_MODE: async
+      REDIS_HEALTH_ENABLED: "true"
+      READINESS_HEALTH_INCLUDE: readinessState,db,redis
+      PROMETHEUS_SCRAPE_ENABLED: "true"
+      LOG_FORMAT: json
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET_required}
+      EMAIL_OTP_SECRET: ${EMAIL_OTP_SECRET:?EMAIL_OTP_SECRET_required}
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_AUTH: "false"
+      SMTP_STARTTLS: "false"
+      SMTP_FROM: no-reply@busbooking.local
+      BOOTSTRAP_SUPER_ADMIN_ENABLED: "false"
+      JAVA_TOOL_OPTIONS: "-Duser.timezone=Asia/Ho_Chi_Minh"
+
+  backend-2:
+    <<: *backend-common
+    container_name: busbooking-backend-2
+    environment:
+      <<: *backend-env
+      HOSTNAME: backend-2
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: busbooking-nginx
+    restart: unless-stopped
+    ports:
+      - "8086:8086"
+    volumes:
+      - ./deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      backend-1:
+        condition: service_healthy
+      backend-2:
+        condition: service_healthy
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: busbooking-prometheus
+    profiles: ["monitoring"]
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./deploy/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+      - backend-1
+      - backend-2
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    container_name: busbooking-grafana
+    profiles: ["monitoring"]
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+    volumes:
+      - ./deploy/monitoring/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./deploy/monitoring/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./deploy/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+
 volumes:
   busbooking_data:
+  busbooking_redis:

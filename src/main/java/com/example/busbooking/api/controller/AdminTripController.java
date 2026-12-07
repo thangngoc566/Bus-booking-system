@@ -1,9 +1,11 @@
 package com.example.busbooking.api.controller;
 
 import com.example.busbooking.api.dto.trip.*;
+import com.example.busbooking.api.mapper.PaginationHeaders;
 import com.example.busbooking.api.mapper.TripDtoMapper;
 import com.example.busbooking.business.service.TripService;
 import com.example.busbooking.domain.enums.TripStatus;
+import com.example.busbooking.domain.model.PageRequestSpec;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -29,11 +31,19 @@ public class AdminTripController {
 
     @GetMapping
     @Operation(summary = "List trips in all states with optional admin filters")
-    public List<TripResponse> list(@RequestParam(required = false) Long routeId,
-                                  @RequestParam(required = false) TripStatus status,
-                                  @RequestParam(required = false)
-                                  @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate departureDate) {
-        return service.listForAdmin(routeId, status, departureDate).stream().map(mapper::toResponse).toList();
+    public ResponseEntity<List<TripResponse>> list(@RequestParam(required = false) Long routeId,
+                                                   @RequestParam(required = false) TripStatus status,
+                                                   @RequestParam(required = false)
+                                                   @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate departureDate,
+                                                   @RequestParam(required = false) Integer page,
+                                                   @RequestParam(required = false) Integer size) {
+        var spec = PageRequestSpec.ofOptional(page, size);
+        if (spec.isEmpty()) {
+            return ResponseEntity.ok(service.listForAdmin(routeId, status, departureDate).stream()
+                    .map(mapper::toResponse).toList());
+        }
+        return PaginationHeaders.ok(service.listForAdminPage(routeId, status, departureDate, spec.get()),
+                mapper::toResponse);
     }
 
     @PostMapping

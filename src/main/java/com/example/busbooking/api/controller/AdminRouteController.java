@@ -5,6 +5,7 @@ import com.example.busbooking.api.mapper.RouteDtoMapper;
 import com.example.busbooking.business.service.RouteService;
 import com.example.busbooking.domain.enums.RouteStatus;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -34,6 +35,7 @@ public class AdminRouteController {
 
     @PostMapping
     @Operation(summary = "Create an active transport route")
+    @ApiResponse(responseCode = "201", description = "Route created")
     public ResponseEntity<RouteResponse> create(@Valid @RequestBody CreateRouteRequest request) {
         RouteResponse response = mapper.toResponse(service.create(request.toCommand()));
         return ResponseEntity.created(URI.create("/api/admin/routes/" + response.id())).body(response);

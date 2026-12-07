@@ -2,11 +2,13 @@ package com.example.busbooking.security.ratelimit;
 
 import java.time.*;
 import java.util.*;
+import java.util.concurrent.locks.ReentrantLock;
 
-public final class AuthRequestRateLimiter {
+public final class AuthRequestRateLimiter implements AuthRateLimiter {
     private final AuthRateLimitProperties properties;
     private final Clock clock;
     private final Map<Key, Window> windows = new HashMap<>();
+    private final ReentrantLock lock = new ReentrantLock();
     private Instant nextCleanup = Instant.MIN;
 
     public AuthRequestRateLimiter(AuthRateLimitProperties properties, Clock clock) {
@@ -15,30 +17,35 @@ public final class AuthRequestRateLimiter {
         this.clock = clock;
     }
 
-    public synchronized Decision consume(String remoteAddress, String path) {
-        int quota = properties.quota(path);
-        if (quota == 0) { return new Decision(true, 0); }
-        Instant now = clock.instant();
-        if (!now.isBefore(nextCleanup)) {
-            windows.values().removeIf(window -> !now.isBefore(window.endsAt));
-            nextCleanup = now.plusSeconds(properties.getWindowSeconds());
-        }
-        Key key = new Key(Objects.requireNonNullElse(remoteAddress, "unknown"), path);
-        Window window = windows.get(key);
-        if (window != null && !now.isBefore(window.endsAt)) {
-            windows.remove(key);
-            window = null;
-        }
-        if (window == null) {
-            if (windows.size() >= properties.getMaxKeys()) {
-                return new Decision(false, retryAfter(now, nextCleanup));
+    public Decision consume(String remoteAddress, String path) {
+        lock.lock();
+        try {
+            int quota = properties.quota(path);
+            if (quota == 0) { return new Decision(true, 0); }
+            Instant now = clock.instant();
+            if (!now.isBefore(nextCleanup)) {
+                windows.values().removeIf(window -> !now.isBefore(window.endsAt));
+                nextCleanup = now.plusSeconds(properties.getWindowSeconds());
             }
-            windows.put(key, new Window(now.plusSeconds(properties.getWindowSeconds())));
+            Key key = new Key(Objects.requireNonNullElse(remoteAddress, "unknown"), path);
+            Window window = windows.get(key);
+            if (window != null && !now.isBefore(window.endsAt)) {
+                windows.remove(key);
+                window = null;
+            }
+            if (window == null) {
+                if (windows.size() >= properties.getMaxKeys()) {
+                    return new Decision(false, retryAfter(now, nextCleanup));
+                }
+                windows.put(key, new Window(now.plusSeconds(properties.getWindowSeconds())));
+                return new Decision(true, 0);
+            }
+            if (window.count >= quota) { return new Decision(false, retryAfter(now, window.endsAt)); }
+            window.count++;
             return new Decision(true, 0);
+        } finally {
+            lock.unlock();
         }
-        if (window.count >= quota) { return new Decision(false, retryAfter(now, window.endsAt)); }
-        window.count++;
-        return new Decision(true, 0);
     }
 
     private long retryAfter(Instant now, Instant end) {

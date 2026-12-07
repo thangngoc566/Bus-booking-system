@@ -33,6 +33,7 @@ public class RoleManagementController {
 
     @PutMapping("/api/admin/users/{userId}/role")
     @Operation(summary = "SUPER_ADMIN only: assign USER or ADMIN; never change the super admin")
+    @ApiResponse(responseCode = "200", description = "Target user role updated")
     public ResponseEntity<UserResponse> changeRole(@AuthenticationPrincipal AuthenticatedPrincipal principal,
             @PathVariable Long userId, @Valid @RequestBody ChangeRoleRequest request) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())

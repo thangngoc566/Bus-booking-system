@@ -116,3 +116,76 @@ Khi kết nối database thành công, **Flyway kiểm tra/áp dụng các migra
 - **Monitoring và logging:** Bổ sung metric độ trễ API, lỗi, connection pool và thời gian chờ khóa để hỗ trợ phát hiện điểm nghẽn. Chuẩn hóa log có mã liên kết request và cảnh báo, đồng thời che thông tin nhạy cảm.
 - **Mở rộng, Docker và CI/CD:** Trên nền Dockerfile/Compose hiện có, chuẩn hóa cấu hình triển khai, bổ sung health check cho backend và pipeline kiểm thử, build image, triển khai. Trước khi chạy nhiều backend instance, cần đưa bộ đếm rate limit đang lưu trong bộ nhớ sang cơ chế dùng chung.
 - **Kiểm thử tải và bảo mật:** Mở rộng baseline Locust bằng dữ liệu lớn hơn, nhiều tài khoản, tải hỗn hợp đọc/ghi và tranh chấp trên cùng chuyến, kết hợp kiểm tra tính nhất quán ghế. Bổ sung kiểm thử bảo mật tự động và quét dependency để mở rộng độ bao phủ cho JWT, OTP, phân quyền và rate limit đã có.
+
+
+## 7. Phân công công việc Pha 2
+
+Công việc được chia theo module để hạn chế xung đột code: **A** phụ trách database và nghiệp vụ booking, **B** phụ trách Redis, **C** phụ trách vận hành, CI/CD và kiểm thử. Mỗi thành viên tự viết test và cập nhật tài liệu cho phần của mình.
+
+| Thành viên | Trọng tâm | Công việc chính | Khu vực mã nguồn chính |
+|---|---|---|---|
+| **A** | PostgreSQL, tìm kiếm và booking đồng thời | Xem chi tiết bên dưới | `data/`, `business/service/BookingService`, `db/migration` |
+| **B** | Redis cache và rate limit dùng chung | Xem chi tiết bên dưới | `config/`, `security/ratelimit/`, `compose.yaml` |
+| **C** | Monitoring, Docker, CI/CD, kiểm thử tải và bảo mật | Xem chi tiết bên dưới | `Dockerfile`, `.github/workflows/`, `load-tests/`, `pom.xml` |
+
+### 7.1. Thành viên A: PostgreSQL, tìm kiếm chuyến xe và booking đồng thời
+
+- [ ] Chạy `EXPLAIN ANALYZE` trên dữ liệu seed lớn (`load-tests/datasets`) cho truy vấn tìm chuyến và truy vấn admin; ghi kết quả vào `docs/02-database-design.md`.
+- [ ] Tạo migration **V17** (không sửa V16) để bổ sung index đã chọn, ví dụ `(route_id, departure_time)` cho `trips`, `idx_trips_vehicle_id`, `idx_routes_destination_id`, `idx_vehicles_operator_id`.
+- [ ] Thêm phân trang (`page`, `size`, giới hạn `size` tối đa) cho `GET` danh sách chuyến xe, danh sách admin và lịch sử booking; cập nhật `docs/04-api-design.md` và `docs/openapi.json`.
+- [ ] Làm rõ việc `search` có lọc chuyến không còn ở trạng thái `SCHEDULED` hoặc hết ghế hay không, và thống nhất cách xử lý với nhóm.
+- [ ] Thêm **idempotency** cho `POST` booking: header `Idempotency-Key`, ràng buộc unique `(user_id, key)` bằng migration mới; cùng key trả về booking cũ.
+- [ ] Đo thời gian chờ khóa, điều chỉnh `lock_timeout` và kích thước Hikari pool dựa trên số liệu đo.
+- [ ] Viết test: phân trang, idempotency, đặt vé đồng thời trên cùng một chuyến (không bán quá số ghế).
+
+### 7.2. Thành viên B: Redis cache và rate limit dùng chung
+
+- [ ] Thêm service Redis vào `compose.yaml` và biến môi trường cấu hình (`.env.example`, `.env.docker.example`, [Running Guide](docs/06-running-guide.md)).
+- [ ] Tích hợp Spring Cache với Redis, có TTL và serializer rõ ràng.
+- [ ] Cache danh sách địa điểm; vô hiệu hóa cache khi admin tạo, sửa hoặc xóa địa điểm.
+- [ ] Cache kết quả tìm chuyến với TTL ngắn, vô hiệu hóa khi thay đổi chuyến, tuyến hoặc booking. Số ghế khi đặt vé vẫn kiểm tra và cập nhật tại PostgreSQL trong transaction.
+- [ ] Chuyển `AuthRequestRateLimiter` từ bộ nhớ sang Redis để dùng chung giữa nhiều instance; giữ nguyên cấu hình `auth.rate-limit.*`.
+- [ ] Xác định hành vi khi Redis không khả dụng (fallback về database, rate limit fail-open hoặc fail-closed) và ghi vào tài liệu.
+- [ ] Viết test cho cache hit/miss, vô hiệu hóa cache và rate limit dùng chung (có thể dùng Testcontainers).
+- [ ] Phối hợp với C để đo hiệu quả bằng Locust trước và sau khi bật cache.
+
+### 7.3. Thành viên C: Monitoring, Docker, CI/CD, kiểm thử tải và bảo mật
+
+- [ ] Thêm Spring Boot Actuator và Micrometer: metric độ trễ API, lỗi, Hikari pool (hoạt động, chờ, timeout); cấu hình Spring Security cho `/actuator/**` (chỉ mở health công khai).
+- [ ] Thêm filter gắn **request-id** vào MDC và response header; chuẩn hóa mẫu log; che dữ liệu nhạy cảm (mật khẩu, token, OTP, email).
+- [ ] Cập nhật `Dockerfile`: chạy bằng user không phải root, `HEALTHCHECK`, tận dụng cache layer Maven; cập nhật `compose.yaml` với healthcheck cho backend và `depends_on` theo `service_healthy`.
+- [ ] Tạo pipeline **GitHub Actions**: chạy test (PostgreSQL service), build image, quét dependency (OWASP Dependency-Check hoặc Dependabot) và triển khai.
+- [ ] Mở rộng Locust: dữ liệu lớn hơn, nhiều tài khoản, tải hỗn hợp đọc/ghi, tranh chấp trên cùng chuyến; thêm bước kiểm tra tính nhất quán ghế sau mỗi lượt chạy.
+- [ ] Bổ sung test bảo mật tự động cho JWT, OTP, phân quyền theo vai trò và rate limit.
+- [ ] Tổng hợp báo cáo tải Pha 2 vào `load-tests/README.md`, so sánh với baseline Pha 1 và ghi rõ các số liệu chưa xác minh.
+
+### 7.4. Thứ tự thực hiện và điểm phối hợp
+
+| Giai đoạn | A | B | C |
+|---|---|---|---|
+| **1** | Phân tích `EXPLAIN ANALYZE`, migration V17 | Redis trong Compose, cấu hình cache | Actuator, request-id, Dockerfile và healthcheck |
+| **2** | Phân trang, idempotency | Cache địa điểm và tìm chuyến, rate limit Redis | Pipeline CI/CD, quét dependency |
+| **3** | Test đồng thời, tinh chỉnh khóa và pool | Test cache và rate limit | Mở rộng Locust, test bảo mật |
+| **4** | Cập nhật tài liệu DB và API | Cập nhật Running Guide | Tổng hợp báo cáo tải Pha 2 |
+
+**Quy ước phối hợp để tránh sửa chéo code**
+
+Nguyên tắc: mỗi người chỉ sửa file trong khu vực của mình; phần cần dùng chung thì **tạo file/class mới** thay vì sửa file của người khác.
+
+| Khu vực | Chủ sở hữu | Người khác được phép |
+|---|---|---|
+| `data/`, `db/migration/V17+`, `BookingService`, `TripService`, controller và DTO liên quan phân trang/booking | **A** | Không sửa |
+| Package mới `cache/` (decorator bọc `TripRepository`/`LocationRepository`), `security/ratelimit/` | **B** | Không sửa |
+| Package mới `observability/` (filter request-id, cấu hình metric), `SecurityConfig` (chỉ thêm rule `/actuator/**`), `Dockerfile`, `.github/`, `load-tests/` | **C** | Không sửa |
+| `pom.xml`, `compose.yaml`, `application.properties`, `.env*.example` | Dùng chung | Chỉ **thêm** khối riêng có comment `# --- A ---`, `# --- B ---`, `# --- C ---`; không sắp xếp lại hoặc sửa dòng cũ |
+| `docs/` | Mỗi người | Viết file mới: `docs/07-db-performance.md` (A), `docs/08-redis-cache.md` (B), `docs/09-ops-and-cicd.md` (C); không sửa file `docs/01-06` chung |
+| `README.md`, `docs/openapi.json` | **C** | A và B gửi nội dung cho C, C gộp vào cuối Pha 2 |
+
+**Cách B không đụng code của A:** B không sửa `TripService` hay query. B viết lớp bọc (decorator) cho port `TripRepository` trong package `cache/` và bật bằng cấu hình; A chỉ cần giữ nguyên interface port, nếu phải đổi thì báo B trước.
+
+**Các quy ước khác**
+
+- Phân trang của A làm đổi hợp đồng API; A chốt định dạng phản hồi (ví dụ `Page` hay `Slice`) trong giai đoạn 1 để B và C dùng.
+- C chỉ chạy báo cáo tải chính thức sau khi A và B merge.
+- Số migration: A giữ toàn bộ V17+; B và C không cần migration. Nếu cần, hỏi A.
+- Mỗi người một nhánh (`feature/phase2-a`, `feature/phase2-b`, `feature/phase2-c`), merge vào nhánh chính theo thứ tự A, B, C; rebase trước khi tạo pull request; có ít nhất một thành viên khác review.

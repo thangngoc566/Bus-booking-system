@@ -79,6 +79,12 @@ public class SecurityConfig {
                     if (docsEnabled) {
                         access.requestMatchers(HttpMethod.GET, "/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs", "/v3/api-docs/**").permitAll();
                     }
+                    // --- PHASE 2: C ---
+                    access.requestMatchers(HttpMethod.GET,
+                            "/actuator/health",
+                            "/actuator/health/liveness",
+                            "/actuator/health/readiness").permitAll();
+                    access.requestMatchers("/actuator/**").hasAnyRole("ADMIN", "SUPER_ADMIN");
                     access.anyRequest().denyAll();
                 })
                 .addFilterAt(corsFilter, CorsFilter.class)

@@ -52,11 +52,24 @@ services:
 
       JAVA_TOOL_OPTIONS: "-Duser.timezone=Asia/Ho_Chi_Minh"
 
+      # --- PHASE 2: C ---
+      ACTUATOR_ENDPOINTS: ${ACTUATOR_ENDPOINTS:-health,info,metrics,prometheus}
+      OBS_ACCESS_LOG_ENABLED: ${OBS_ACCESS_LOG_ENABLED:-true}
+      OBS_SLOW_REQUEST_MS: ${OBS_SLOW_REQUEST_MS:-500}
+
     depends_on:
       postgres:
         condition: service_healthy
       mailpit:
         condition: service_started
+
+    # --- PHASE 2: C ---
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8085/actuator/health/readiness || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
 
   mailpit:
     image: axllent/mailpit:latest

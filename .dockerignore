@@ -1,7 +1,19 @@
 target/
 .git/
 .idea/
+.vscode/
 *.iml
 .env
 .env.*
 !.env.example
+
+# --- PHASE 2: C ---
+# Exclude non-build directories and local artifacts from Docker build context
+docs/
+load-tests/
+requests/
+.github/
+.agents/
+compose.yaml
+README.md
+*.log

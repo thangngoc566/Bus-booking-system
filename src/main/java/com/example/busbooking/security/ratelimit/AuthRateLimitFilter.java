@@ -12,11 +12,15 @@ import java.io.IOException;
 import java.util.List;
 
 public final class AuthRateLimitFilter extends OncePerRequestFilter {
-    private static final List<Endpoint> ENDPOINTS = List.of("register", "login", "verify-email", "resend-verification")
-            .stream().map(name -> {
-                String path = "/api/auth/" + name;
-                return new Endpoint(path, PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, path));
-            }).toList();
+    private static final List<Endpoint> ENDPOINTS = List.of(
+                    "/api/auth/register",
+                    "/api/auth/login",
+                    "/api/auth/verify-email",
+                    "/api/auth/resend-verification",
+                    "/api/bookings"
+            ).stream()
+            .map(path -> new Endpoint(path, PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, path)))
+            .toList();
     private final AuthRequestRateLimiter limiter;
     private final ApiErrorWriter errors;
 

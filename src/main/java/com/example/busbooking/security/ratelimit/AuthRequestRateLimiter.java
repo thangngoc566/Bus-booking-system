@@ -3,7 +3,7 @@ package com.example.busbooking.security.ratelimit;
 import java.time.*;
 import java.util.*;
 
-public final class AuthRequestRateLimiter {
+public class AuthRequestRateLimiter {
     private final AuthRateLimitProperties properties;
     private final Clock clock;
     private final Map<Key, Window> windows = new HashMap<>();
@@ -13,6 +13,10 @@ public final class AuthRequestRateLimiter {
         properties.validate();
         this.properties = properties;
         this.clock = clock;
+    }
+
+    protected AuthRateLimitProperties properties() {
+        return properties;
     }
 
     public synchronized Decision consume(String remoteAddress, String path) {

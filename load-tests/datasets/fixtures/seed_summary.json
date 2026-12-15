@@ -1,0 +1,43 @@
+{
+  "seed_sql": "load-tests/datasets/busbooking_seed_large.sql",
+  "counts": {
+    "locations": 20,
+    "bus_operators": 10,
+    "vehicles": 100,
+    "routes": 50,
+    "users_role_user": 1000,
+    "users_role_admin": 2,
+    "trips_total": 20000,
+    "trips_catalog_general": 18200,
+    "trips_catalog_sold_out": 300,
+    "trips_clean_booking": 1000,
+    "trips_contention_10seats": 250,
+    "trips_contention_5seats": 250,
+    "bookings_total": 50000
+  },
+  "scenario_env_mapping": {
+    "scenario_1_baseline_replay_read": {
+      "BUSBOOKING_BASELINE_MODE": "read",
+      "BUSBOOKING_TRIP_ID": "3"
+    },
+    "scenario_1_baseline_replay_booking": {
+      "BUSBOOKING_BASELINE_MODE": "booking",
+      "BUSBOOKING_BOOKING_TRIP_IDS_FILE": "load-tests/datasets/fixtures/booking_clean_trip_ids.json",
+      "BUSBOOKING_SLOTS_PER_TRIP": "4"
+    },
+    "scenario_2_read_saturation": {
+      "BUSBOOKING_SEARCH_FILTERS_FILE": "load-tests/datasets/fixtures/search_filters.json",
+      "BUSBOOKING_TRIP_IDS_FILE": "load-tests/datasets/fixtures/trip_ids.json"
+    },
+    "scenario_3_last_seat_contention": {
+      "contention_10seats_file": "load-tests/datasets/fixtures/contention_trip_ids_10seats.json",
+      "contention_5seats_file": "load-tests/datasets/fixtures/contention_trip_ids_5seats.json",
+      "users_file": "load-tests/datasets/fixtures/users_sample_100.json"
+    },
+    "scenario_4_mixed_workload": {
+      "search_filters_file": "load-tests/datasets/fixtures/search_filters.json",
+      "clean_booking_trip_ids_file": "load-tests/datasets/fixtures/booking_clean_trip_ids.json",
+      "users_file": "load-tests/datasets/fixtures/users_sample_100.json"
+    }
+  }
+}

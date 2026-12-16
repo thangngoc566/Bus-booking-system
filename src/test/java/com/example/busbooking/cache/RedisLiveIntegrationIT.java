@@ -1,5 +1,9 @@
 package com.example.busbooking.cache;
 
+import com.example.busbooking.domain.model.PageQuery;
+import com.example.busbooking.domain.model.PageResult;
+import java.time.LocalDate;
+import java.util.List;
 import com.example.busbooking.business.port.repository.TripRepository;
 import com.example.busbooking.domain.enums.TripStatus;
 import com.example.busbooking.domain.model.RouteSummary;
@@ -132,6 +136,70 @@ class RedisLiveIntegrationIT {
             verify(delegate, times(2)).findById(testTripId);
         } finally {
             redis.delete(key);
+        }
+    }
+
+    @Test
+    void paginatedTripSearchRoundTripsThroughRealRedisAndInvalidatesOnDeductSeats() {
+        Assumptions.assumeTrue(redisReachable, "Local Redis is not reachable; skipping live Redis test");
+
+        long testTripId = 9_999_002L;
+        LocalDate date = LocalDate.of(2026, 12, 21);
+        PageQuery pageQuery = new PageQuery(0, 10);
+        TripRepository delegate = mock(TripRepository.class);
+
+        Trip initial = new Trip(testTripId, 1L, 2L,
+                LocalDateTime.of(2026, 12, 21, 9, 0),
+                LocalDateTime.of(2026, 12, 21, 12, 0),
+                new BigDecimal("180000.00"), 12, TripStatus.SCHEDULED,
+                new RouteSummary("Ha Noi", "Ninh Binh", 95),
+                new VehicleSummary("LIMOUSINE", 16, "Hoang Long"));
+        Trip updated = new Trip(testTripId, 1L, 2L,
+                initial.getDepartureTime(), initial.getArrivalTime(),
+                initial.getPrice(), 10, TripStatus.SCHEDULED,
+                initial.getRoute(), initial.getVehicle());
+
+        when(delegate.search(1L, 2L, date, pageQuery)).thenReturn(
+                PageResult.of(List.of(initial), pageQuery, 1L),
+                PageResult.of(List.of(updated), pageQuery, 1L));
+        when(delegate.deductSeatsIfScheduled(testTripId, 2))
+                .thenReturn(Optional.of(new BigDecimal("180000.00")));
+
+        var support = new RedisCacheSupport(redis, JsonMapper.builder().build(), new SimpleMeterRegistry(), 0);
+        var repo = new CachingTripRepository(delegate, support, new AfterCommitExecutor(), 30, 15);
+
+        String catVer = support.getVersion(CacheKeys.TRIP_CATALOG_VERSION);
+        String searchVerBefore = support.getVersion(CacheKeys.TRIP_SEARCH_VERSION);
+        String keyBefore = CacheKeys.tripSearch(catVer, searchVerBefore, 1L, 2L, date, 0, 10);
+        String keyAfter = null;
+        try {
+            redis.delete(keyBefore);
+
+            // Miss -> populate real Redis with PageResult<CachedTrip>
+            PageResult<Trip> first = repo.search(1L, 2L, date, pageQuery);
+            assertThat(first.items()).hasSize(1);
+            assertThat(first.items().getFirst().getAvailableSeats()).isEqualTo(12);
+
+            // Hit -> deserialized cleanly from real Redis with metadata intact
+            PageResult<Trip> second = repo.search(1L, 2L, date, pageQuery);
+            assertThat(second.totalElements()).isEqualTo(1L);
+            assertThat(second.totalPages()).isEqualTo(1);
+            assertThat(second.items().getFirst().getPrice()).isEqualByComparingTo("180000.00");
+            verify(delegate, times(1)).search(1L, 2L, date, pageQuery);
+
+            // Atomic seat deduction -> bumps trip-search version in real Redis
+            assertThat(repo.deductSeatsIfScheduled(testTripId, 2)).isPresent();
+            String searchVerAfter = support.getVersion(CacheKeys.TRIP_SEARCH_VERSION);
+            keyAfter = CacheKeys.tripSearch(catVer, searchVerAfter, 1L, 2L, date, 0, 10);
+
+            PageResult<Trip> third = repo.search(1L, 2L, date, pageQuery);
+            assertThat(third.items().getFirst().getAvailableSeats()).isEqualTo(10);
+            verify(delegate, times(2)).search(1L, 2L, date, pageQuery);
+        } finally {
+            redis.delete(keyBefore);
+            if (keyAfter != null) {
+                redis.delete(keyAfter);
+            }
         }
     }
 }

@@ -2,6 +2,8 @@ package com.example.busbooking.cache;
 
 import com.example.busbooking.business.port.repository.TripRepository;
 import com.example.busbooking.domain.enums.TripStatus;
+import com.example.busbooking.domain.model.PageQuery;
+import com.example.busbooking.domain.model.PageResult;
 import com.example.busbooking.domain.model.RouteSummary;
 import com.example.busbooking.domain.model.Trip;
 import com.example.busbooking.domain.model.VehicleSummary;
@@ -17,6 +19,7 @@ public final class CachingTripRepository implements TripRepository {
     private static final String DETAIL_CACHE = "trip_detail";
     private static final String SEARCH_CACHE = "trip_search";
     private static final TypeReference<List<CachedTrip>> TRIP_LIST_TYPE = new TypeReference<>() { };
+    private static final TypeReference<PageResult<CachedTrip>> TRIP_PAGE_TYPE = new TypeReference<>() { };
 
     private final TripRepository delegate;
     private final RedisCacheSupport cache;
@@ -35,11 +38,42 @@ public final class CachingTripRepository implements TripRepository {
     }
 
     @Override
+    public PageResult<Trip> findForAdmin(Long routeId, TripStatus status,
+                                         LocalDate departureDate, PageQuery pageQuery) {
+        return delegate.findForAdmin(routeId, status, departureDate, pageQuery);
+    }
+
+    @Override
+    @Deprecated(since = "phase2-stage1")
     public List<Trip> findForAdmin(Long routeId, TripStatus status, LocalDate departureDate) {
         return delegate.findForAdmin(routeId, status, departureDate);
     }
 
     @Override
+    public PageResult<Trip> search(Long originId, Long destinationId,
+                                   LocalDate departureDate, PageQuery pageQuery) {
+        if (pageQuery == null) {
+            return delegate.search(originId, destinationId, departureDate, null);
+        }
+        String catalogVer = cache.getVersion(CacheKeys.TRIP_CATALOG_VERSION);
+        String searchVer = catalogVer == null ? null : cache.getVersion(CacheKeys.TRIP_SEARCH_VERSION);
+        if (catalogVer == null || searchVer == null) {
+            return delegate.search(originId, destinationId, departureDate, pageQuery);
+        }
+        String key = CacheKeys.tripSearch(
+                catalogVer, searchVer, originId, destinationId, departureDate,
+                pageQuery.page(), pageQuery.size());
+        Optional<PageResult<CachedTrip>> cached = cache.get(SEARCH_CACHE, key, TRIP_PAGE_TYPE);
+        if (cached.isPresent()) {
+            return cached.get().map(CachedTrip::toDomain);
+        }
+        PageResult<Trip> fresh = delegate.search(originId, destinationId, departureDate, pageQuery);
+        cache.put(SEARCH_CACHE, key, fresh.map(CachedTrip::from), searchTtlSeconds);
+        return fresh;
+    }
+
+    @Override
+    @Deprecated(since = "phase2-stage1")
     public List<Trip> search(Long originId, Long destinationId, LocalDate departureDate) {
         String catalogVer = cache.getVersion(CacheKeys.TRIP_CATALOG_VERSION);
         String searchVer = catalogVer == null ? null : cache.getVersion(CacheKeys.TRIP_SEARCH_VERSION);
@@ -84,7 +118,9 @@ public final class CachingTripRepository implements TripRepository {
     @Override
     public Trip save(Trip trip) {
         Trip saved = delegate.save(trip);
-        Long affectedId = saved.getId();
+        Long affectedId = saved != null && saved.getId() != null
+                ? saved.getId()
+                : (trip != null ? trip.getId() : null);
         afterCommit.run(() -> evictTrip(affectedId));
         return saved;
     }
@@ -96,6 +132,15 @@ public final class CachingTripRepository implements TripRepository {
             afterCommit.run(() -> evictTrip(tripId));
         }
         return updated;
+    }
+
+    @Override
+    public Optional<BigDecimal> deductSeatsIfScheduled(Long tripId, int quantity) {
+        Optional<BigDecimal> unitPrice = delegate.deductSeatsIfScheduled(tripId, quantity);
+        if (unitPrice.isPresent()) {
+            afterCommit.run(() -> evictTrip(tripId));
+        }
+        return unitPrice;
     }
 
     private void evictTrip(Long tripId) {

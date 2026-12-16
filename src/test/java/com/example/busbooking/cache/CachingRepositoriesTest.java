@@ -1,5 +1,7 @@
 package com.example.busbooking.cache;
 
+import com.example.busbooking.domain.model.PageQuery;
+import com.example.busbooking.domain.model.PageResult;
 import com.example.busbooking.business.port.repository.LocationRepository;
 import com.example.busbooking.business.port.repository.RoleManagementRepository;
 import com.example.busbooking.business.port.repository.TripRepository;
@@ -220,5 +222,67 @@ class CachingRepositoriesTest {
                 new RouteSummary("Ben xe My Dinh", "Ben xe Hai Phong", 120),
                 new VehicleSummary("BUS", 40, "Hoang Long Express")
         );
+    }
+
+    @Test
+    void paginatedTripSearchCachesPerPageAndEvictsAfterCommitOnDeductSeats() {
+        TripRepository delegate = mock(TripRepository.class);
+        Trip trip1 = sampleTrip(10L, 20);
+        Trip trip2 = sampleTrip(11L, 15);
+        Trip trip1After = sampleTrip(10L, 18);
+        LocalDate date = LocalDate.of(2026, 11, 10);
+        PageQuery page0 = new PageQuery(0, 1);
+        PageQuery page1 = new PageQuery(1, 1);
+
+        PageResult<Trip> page0Before = PageResult.of(List.of(trip1), page0, 2L);
+        PageResult<Trip> page1Before = PageResult.of(List.of(trip2), page1, 2L);
+        PageResult<Trip> page0After = PageResult.of(List.of(trip1After), page0, 2L);
+
+        when(delegate.findById(10L)).thenReturn(Optional.of(trip1), Optional.of(trip1After));
+        when(delegate.search(1L, 2L, date, page0)).thenReturn(page0Before, page0After);
+        when(delegate.search(1L, 2L, date, page1)).thenReturn(page1Before);
+        when(delegate.deductSeatsIfScheduled(10L, 99)).thenReturn(Optional.empty());
+        when(delegate.deductSeatsIfScheduled(10L, 2)).thenReturn(Optional.of(new BigDecimal("150000.00")));
+
+        var repo = new CachingTripRepository(delegate, cacheSupport, afterCommit, 60, 30);
+
+        // Prime page 0, page 1, and detail cache independently
+        PageResult<Trip> firstPage0 = repo.search(1L, 2L, date, page0);
+        PageResult<Trip> secondPage0 = repo.search(1L, 2L, date, page0);
+        PageResult<Trip> firstPage1 = repo.search(1L, 2L, date, page1);
+        assertThat(repo.findById(10L)).isPresent();
+
+        assertThat(secondPage0).usingRecursiveComparison().isEqualTo(page0Before);
+        assertThat(firstPage0.hasNext()).isTrue();
+        assertThat(firstPage1.hasPrevious()).isTrue();
+        assertThat(firstPage1.items().getFirst().getId()).isEqualTo(11L);
+        verify(delegate, times(1)).search(1L, 2L, date, page0);
+        verify(delegate, times(1)).search(1L, 2L, date, page1);
+
+        // Failed atomic deduction must NOT evict cache
+        assertThat(repo.deductSeatsIfScheduled(10L, 99)).isEmpty();
+        assertThat(repo.search(1L, 2L, date, page0).items().getFirst().getAvailableSeats()).isEqualTo(20);
+        verify(delegate, times(1)).search(1L, 2L, date, page0);
+
+        // Successful deduction inside a transaction evicts ONLY after commit
+        TransactionSynchronizationManager.initSynchronization();
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        assertThat(repo.deductSeatsIfScheduled(10L, 2)).contains(new BigDecimal("150000.00"));
+
+        assertThat(repo.findById(10L).orElseThrow().getAvailableSeats()).isEqualTo(20);
+        assertThat(repo.search(1L, 2L, date, page0).items().getFirst().getAvailableSeats()).isEqualTo(20);
+        verify(delegate, times(1)).findById(10L);
+        verify(delegate, times(1)).search(1L, 2L, date, page0);
+
+        // Commit transaction -> evicts detail key and bumps search version
+        TransactionSynchronizationManager.getSynchronizations()
+                .forEach(TransactionSynchronization::afterCommit);
+        TransactionSynchronizationManager.clearSynchronization();
+        TransactionSynchronizationManager.setActualTransactionActive(false);
+
+        assertThat(repo.findById(10L).orElseThrow().getAvailableSeats()).isEqualTo(18);
+        assertThat(repo.search(1L, 2L, date, page0).items().getFirst().getAvailableSeats()).isEqualTo(18);
+        verify(delegate, times(2)).findById(10L);
+        verify(delegate, times(2)).search(1L, 2L, date, page0);
     }
 }

@@ -32,6 +32,13 @@ final class CacheKeys {
                 + ":" + (departureDate == null ? "*" : departureDate);
     }
 
+    static String tripSearch(String catalogVersion, String searchVersion,
+                             Long originId, Long destinationId, LocalDate departureDate,
+                             int page, int size) {
+        return tripSearch(catalogVersion, searchVersion, originId, destinationId, departureDate)
+                + ":p" + page + ":sz" + size;
+    }
+
     static String authUser(Long userId) {
         return "busbooking:auth:user:" + userId;
     }

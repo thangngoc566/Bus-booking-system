@@ -124,6 +124,7 @@ class Scenarios3And4Test(unittest.TestCase):
             (201, {"id": 101, "status": "CONFIRMED"}),
             (409, {"error": "INSUFFICIENT_SEATS"}),
             (429, {"error": "RATE_LIMITED"}),
+            (503, {"error": "LOCK_TIMEOUT"}),
             (500, {"error": "INTERNAL_ERROR"}),
         ])
         client = _FakeClient(lambda m, u, kw: next(statuses))
@@ -151,12 +152,14 @@ class Scenarios3And4Test(unittest.TestCase):
         user2.contend_last_seat()
         user1.contend_last_seat()
         user2.contend_last_seat()
+        user1.contend_last_seat()
 
         self.assertEqual(
             outcomes.snapshot(),
             {
                 "conflict_409": 1,
                 "created_201": 1,
+                "lock_timeout_503": 1,
                 "rate_limited_429": 1,
                 "unexpected_error": 1,
             },
@@ -164,7 +167,8 @@ class Scenarios3And4Test(unittest.TestCase):
         self.assertTrue(client.responses[0].marked_success)
         self.assertTrue(client.responses[1].marked_success)
         self.assertTrue(client.responses[2].marked_success)
-        self.assertEqual(client.responses[3].failure_message, "HTTP 500")
+        self.assertEqual(client.responses[3].failure_message, "HTTP 503")
+        self.assertEqual(client.responses[4].failure_message, "HTTP 500")
         for call in client.calls:
             self.assertIn("Idempotency-Key", call["headers"])
             self.assertEqual(call["json"]["tripId"], 9)
@@ -237,9 +241,11 @@ class Scenarios3And4Test(unittest.TestCase):
         user.spike_burst_size = 0
         user.outcomes = OutcomeCounter()
 
-        client = _FakeClient(
-            lambda m, u, kw: (201, {"id": 777, "bookingCode": "BK-777"})
-        )
+        replay_pair = iter([
+            (201, {"id": 777, "bookingCode": "BK-777"}, {}),
+            (201, {"id": 777, "bookingCode": "BK-777"}, {"Idempotency-Replayed": "true"}),
+        ])
+        client = _FakeClient(lambda m, u, kw: next(replay_pair))
         user.client = client
         user.on_start()
 
@@ -253,7 +259,7 @@ class Scenarios3And4Test(unittest.TestCase):
         self.assertTrue(all(r.marked_success for r in client.responses))
         self.assertEqual(
             user.outcomes.snapshot(),
-            {"created_201": 1, "idempotency_matched": 1},
+            {"created_201": 1, "idempotency_matched": 1, "idempotency_replayed_header": 1},
         )
 
     def test_scenario_4_idempotency_replay_flags_mismatch_when_verified(self) -> None:

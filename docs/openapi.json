@@ -2,8 +2,8 @@
     "openapi": "3.1.0",
     "info": {
         "title": "Bus Booking API",
-        "description": "Register, verify email OTP, then login and send the access JWT as Bearer",
-        "version": "1.0"
+        "description": "Register, verify email OTP, then login and send the access JWT as Bearer. Phase 2 adds paginated list envelopes (PageResponse), Idempotency-Key support and 503 LOCK_TIMEOUT on booking writes, optional Redis-backed rate limiting (429 + Retry-After), and X-Request-ID correlation headers.",
+        "version": "2.0"
     },
     "servers": [
         {
@@ -493,12 +493,112 @@
                     "required": true
                 },
                 "responses": {
-                    "200": {
-                        "description": "OK",
+                    "201": {
+                        "description": "Booking created or replayed from Idempotency-Key",
+                        "headers": {
+                            "Idempotency-Replayed": {
+                                "description": "Present with value 'true' when replaying a previously committed booking",
+                                "required": false,
+                                "schema": {
+                                    "type": "string",
+                                    "enum": [
+                                        "true"
+                                    ]
+                                }
+                            }
+                        },
                         "content": {
                             "*/*": {
                                 "schema": {
                                     "$ref": "#/components/schemas/BookingResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Validation failure, invalid Idempotency-Key, or trip not SCHEDULED",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "USER role required",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Trip not found",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Insufficient seats (INSUFFICIENT_SEATS) or same Idempotency-Key with mismatched payload (IDEMPOTENCY_CONFLICT)",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Rate limit exceeded when auth.rate-limit.booking-limit > 0 (RATE_LIMITED)",
+                        "headers": {
+                            "Retry-After": {
+                                "description": "Seconds until the current fixed rate-limit window resets",
+                                "schema": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                }
+                            }
+                        },
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Database lock_timeout exceeded during extreme contention (LOCK_TIMEOUT)",
+                        "headers": {
+                            "Retry-After": {
+                                "description": "Suggested client retry delay in seconds",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "1"
+                                }
+                            }
+                        },
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
                                 }
                             }
                         }
@@ -507,6 +607,20 @@
                 "security": [
                     {
                         "bearerAuth": []
+                    }
+                ],
+                "summary": "Create a booking atomically with optional Idempotency-Key",
+                "parameters": [
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": false,
+                        "description": "Optional client-generated idempotency token (1-128 trimmed non-blank chars). Repeating the same (user_id, key, payload) replays 201 with Idempotency-Replayed: true.",
+                        "schema": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                        }
                     }
                 ]
             }
@@ -908,7 +1022,7 @@
                 "tags": [
                     "admin-trip-controller"
                 ],
-                "summary": "List trips in all states with optional admin filters",
+                "summary": "List trips in all states with optional admin filters and pagination",
                 "operationId": "list_1",
                 "parameters": [
                     {
@@ -942,6 +1056,31 @@
                             "type": "string",
                             "format": "date"
                         }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "description": "0-based page index (default 0, must be >= 0)",
+                        "schema": {
+                            "type": "integer",
+                            "format": "int32",
+                            "default": 0,
+                            "minimum": 0
+                        }
+                    },
+                    {
+                        "name": "size",
+                        "in": "query",
+                        "required": false,
+                        "description": "Page size between 1 and 100 (default 20)",
+                        "schema": {
+                            "type": "integer",
+                            "format": "int32",
+                            "default": 20,
+                            "minimum": 1,
+                            "maximum": 100
+                        }
                     }
                 ],
                 "responses": {
@@ -950,10 +1089,17 @@
                         "content": {
                             "*/*": {
                                 "schema": {
-                                    "type": "array",
-                                    "items": {
-                                        "$ref": "#/components/schemas/TripResponse"
-                                    }
+                                    "$ref": "#/components/schemas/PageResponseTripResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid pagination or filter parameter",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
                                 }
                             }
                         }
@@ -963,7 +1109,8 @@
                     {
                         "bearerAuth": []
                     }
-                ]
+                ],
+                "description": "Preserves all trip statuses; ordered by departureTime ASC, id ASC."
             },
             "post": {
                 "tags": [
@@ -1265,10 +1412,17 @@
                         "content": {
                             "*/*": {
                                 "schema": {
-                                    "type": "array",
-                                    "items": {
-                                        "$ref": "#/components/schemas/BookingHistoryResponse"
-                                    }
+                                    "$ref": "#/components/schemas/PageResponseBookingHistoryResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid pagination parameter",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
                                 }
                             }
                         }
@@ -1277,6 +1431,35 @@
                 "security": [
                     {
                         "bearerAuth": []
+                    }
+                ],
+                "summary": "List authenticated USER booking history with pagination",
+                "description": "Ordered by bookedAt DESC, id DESC.",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "description": "0-based page index (default 0, must be >= 0)",
+                        "schema": {
+                            "type": "integer",
+                            "format": "int32",
+                            "default": 0,
+                            "minimum": 0
+                        }
+                    },
+                    {
+                        "name": "size",
+                        "in": "query",
+                        "required": false,
+                        "description": "Page size between 1 and 100 (default 20)",
+                        "schema": {
+                            "type": "integer",
+                            "format": "int32",
+                            "default": 20,
+                            "minimum": 1,
+                            "maximum": 100
+                        }
                     }
                 ]
             }
@@ -1314,6 +1497,31 @@
                             "type": "string",
                             "format": "date"
                         }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "description": "0-based page index (default 0, must be >= 0)",
+                        "schema": {
+                            "type": "integer",
+                            "format": "int32",
+                            "default": 0,
+                            "minimum": 0
+                        }
+                    },
+                    {
+                        "name": "size",
+                        "in": "query",
+                        "required": false,
+                        "description": "Page size between 1 and 100 (default 20)",
+                        "schema": {
+                            "type": "integer",
+                            "format": "int32",
+                            "default": 20,
+                            "minimum": 1,
+                            "maximum": 100
+                        }
                     }
                 ],
                 "responses": {
@@ -1322,15 +1530,24 @@
                         "content": {
                             "*/*": {
                                 "schema": {
-                                    "type": "array",
-                                    "items": {
-                                        "$ref": "#/components/schemas/TripResponse"
-                                    }
+                                    "$ref": "#/components/schemas/PageResponseTripResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid pagination or filter parameter",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
                                 }
                             }
                         }
                     }
-                }
+                },
+                "summary": "Search scheduled trips with available seats and pagination",
+                "description": "Phase 2 default filter returns status=SCHEDULED and availableSeats > 0 ordered by departureTime ASC, id ASC."
             }
         },
         "/api/trips/{tripId}": {
@@ -1529,7 +1746,7 @@
                 "tags": [
                     "admin-booking-controller"
                 ],
-                "summary": "List bookings across all users with optional filters",
+                "summary": "List bookings across all users with optional filters and pagination",
                 "operationId": "list_6",
                 "parameters": [
                     {
@@ -1561,6 +1778,31 @@
                                 "CANCELLED"
                             ]
                         }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "description": "0-based page index (default 0, must be >= 0)",
+                        "schema": {
+                            "type": "integer",
+                            "format": "int32",
+                            "default": 0,
+                            "minimum": 0
+                        }
+                    },
+                    {
+                        "name": "size",
+                        "in": "query",
+                        "required": false,
+                        "description": "Page size between 1 and 100 (default 20)",
+                        "schema": {
+                            "type": "integer",
+                            "format": "int32",
+                            "default": 20,
+                            "minimum": 1,
+                            "maximum": 100
+                        }
                     }
                 ],
                 "responses": {
@@ -1569,10 +1811,17 @@
                         "content": {
                             "*/*": {
                                 "schema": {
-                                    "type": "array",
-                                    "items": {
-                                        "$ref": "#/components/schemas/BookingResponse"
-                                    }
+                                    "$ref": "#/components/schemas/PageResponseBookingResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid pagination or filter parameter",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
                                 }
                             }
                         }
@@ -1582,7 +1831,8 @@
                     {
                         "bearerAuth": []
                     }
-                ]
+                ],
+                "description": "Ordered by bookedAt DESC, id DESC."
             }
         },
         "/error": {
@@ -2427,6 +2677,132 @@
                         "format": "date-time"
                     }
                 }
+            },
+            "PageResponseTripResponse": {
+                "type": "object",
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TripResponse"
+                        }
+                    },
+                    "page": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "size": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "totalElements": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "totalPages": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "hasNext": {
+                        "type": "boolean"
+                    },
+                    "hasPrevious": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "items",
+                    "page",
+                    "size",
+                    "totalElements",
+                    "totalPages",
+                    "hasNext",
+                    "hasPrevious"
+                ]
+            },
+            "PageResponseBookingHistoryResponse": {
+                "type": "object",
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BookingHistoryResponse"
+                        }
+                    },
+                    "page": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "size": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "totalElements": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "totalPages": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "hasNext": {
+                        "type": "boolean"
+                    },
+                    "hasPrevious": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "items",
+                    "page",
+                    "size",
+                    "totalElements",
+                    "totalPages",
+                    "hasNext",
+                    "hasPrevious"
+                ]
+            },
+            "PageResponseBookingResponse": {
+                "type": "object",
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BookingResponse"
+                        }
+                    },
+                    "page": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "size": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "totalElements": {
+                        "type": "integer",
+                        "format": "int64"
+                    },
+                    "totalPages": {
+                        "type": "integer",
+                        "format": "int32"
+                    },
+                    "hasNext": {
+                        "type": "boolean"
+                    },
+                    "hasPrevious": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "items",
+                    "page",
+                    "size",
+                    "totalElements",
+                    "totalPages",
+                    "hasNext",
+                    "hasPrevious"
+                ]
             }
         },
         "securitySchemes": {

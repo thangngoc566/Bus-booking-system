@@ -7,6 +7,7 @@ from .benchmark_runner import (
     run_benchmark_step,
     verify_csv_console_parity,
 )
+from .chart_generator import generate_comparison_charts, load_milestone_summaries
 from .locust_helpers import (
     OutcomeCounter,
     TokenPool,
@@ -30,6 +31,8 @@ from .manifest_builder import (
     sha256_file,
     write_manifest,
 )
+from .prometheus_snapshot import parse_prometheus_text, scrape_prometheus_metrics
+from .report_compiler import compile_markdown_report
 from .resource_monitor import (
     CSV_FIELDNAMES,
     MIB,

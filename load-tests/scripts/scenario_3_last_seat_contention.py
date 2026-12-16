@@ -100,6 +100,9 @@ class LastSeatContentionUser(HttpUser):
             elif response.status_code == 429:
                 self.outcomes.inc("rate_limited_429")
                 response.success()
+            elif response.status_code == 503:
+                self.outcomes.inc("lock_timeout_503")
+                response.failure("HTTP 503")
             else:
                 self.outcomes.inc("unexpected_error")
                 response.failure(f"HTTP {response.status_code}")

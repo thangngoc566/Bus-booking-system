@@ -4,10 +4,14 @@ import com.example.busbooking.api.controller.BookingController;
 import com.example.busbooking.api.dto.booking.BookingHistoryResponse;
 import com.example.busbooking.api.dto.booking.BookingRequest;
 import com.example.busbooking.api.dto.booking.BookingResponse;
+import com.example.busbooking.api.dto.common.PageResponse;
 import com.example.busbooking.api.mapper.BookingDtoMapper;
+import com.example.busbooking.business.result.BookingCreationResult;
 import com.example.busbooking.business.service.BookingService;
 import com.example.busbooking.domain.exception.ForbiddenOperationException;
 import com.example.busbooking.domain.model.Booking;
+import com.example.busbooking.domain.model.PageQuery;
+import com.example.busbooking.domain.model.PageResult;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -54,16 +58,39 @@ class BookingControllerTest {
         when(request.passengerName()).thenReturn("Nguyen Van A");
         when(request.passengerPhone()).thenReturn("0901234567");
         when(request.quantity()).thenReturn(2);
-        when(bookingService.create(7L, 15L, "Nguyen Van A", "0901234567", 2))
-                .thenReturn(booking);
+        when(bookingService.create(7L, 15L, "Nguyen Van A", "0901234567", 2, null))
+                .thenReturn(new BookingCreationResult(booking, false));
         when(mapper.toResponse(booking)).thenReturn(response);
 
-        ResponseEntity<BookingResponse> result = bookingController.create(request, auth);
+        ResponseEntity<BookingResponse> result = bookingController.create(request, null, auth);
 
         assertEquals(HttpStatus.CREATED, result.getStatusCode());
+        assertNull(result.getHeaders().getFirst(BookingController.IDEMPOTENCY_REPLAYED_HEADER));
         assertSame(response, result.getBody());
-        verify(bookingService).create(7L, 15L, "Nguyen Van A", "0901234567", 2);
+        verify(bookingService).create(7L, 15L, "Nguyen Van A", "0901234567", 2, null);
         verify(mapper).toResponse(booking);
+    }
+
+    @Test
+    void create_whenIdempotentReplay_shouldIncludeReplayedHeader() {
+        BookingRequest request = mock(BookingRequest.class);
+        Booking booking = mock(Booking.class);
+        BookingResponse response = mock(BookingResponse.class);
+        Authentication auth = authentication("7", "ROLE_USER");
+
+        when(request.tripId()).thenReturn(15L);
+        when(request.passengerName()).thenReturn("Nguyen Van A");
+        when(request.passengerPhone()).thenReturn("0901234567");
+        when(request.quantity()).thenReturn(2);
+        when(bookingService.create(7L, 15L, "Nguyen Van A", "0901234567", 2, "key-123"))
+                .thenReturn(new BookingCreationResult(booking, true));
+        when(mapper.toResponse(booking)).thenReturn(response);
+
+        ResponseEntity<BookingResponse> result = bookingController.create(request, "key-123", auth);
+
+        assertEquals(HttpStatus.CREATED, result.getStatusCode());
+        assertEquals("true", result.getHeaders().getFirst(BookingController.IDEMPOTENCY_REPLAYED_HEADER));
+        assertSame(response, result.getBody());
     }
 
     @Test
@@ -103,19 +130,23 @@ class BookingControllerTest {
     }
 
     @Test
-    void history_shouldReturnCurrentUsersBookings() {
+    void history_shouldReturnPagedCurrentUsersBookings() {
         Booking booking1 = mock(Booking.class);
         Booking booking2 = mock(Booking.class);
         BookingHistoryResponse response1 = mock(BookingHistoryResponse.class);
         BookingHistoryResponse response2 = mock(BookingHistoryResponse.class);
-        when(bookingService.history(7L)).thenReturn(List.of(booking1, booking2));
+        PageQuery pageQuery = new PageQuery(0, 20);
+        when(bookingService.history(7L, pageQuery))
+                .thenReturn(PageResult.of(List.of(booking1, booking2), pageQuery, 2L));
         when(mapper.toHistoryResponse(booking1)).thenReturn(response1);
         when(mapper.toHistoryResponse(booking2)).thenReturn(response2);
 
-        List<BookingHistoryResponse> result = bookingController.history(authentication("7", "ROLE_USER"));
+        PageResponse<BookingHistoryResponse> result = bookingController.history(null, null, authentication("7", "ROLE_USER"));
 
-        assertEquals(List.of(response1, response2), result);
-        verify(bookingService).history(7L);
+        assertEquals(List.of(response1, response2), result.items());
+        assertEquals(2L, result.totalElements());
+        assertEquals(1, result.totalPages());
+        verify(bookingService).history(7L, pageQuery);
     }
 
     @Test
@@ -137,7 +168,7 @@ class BookingControllerTest {
 
         ForbiddenOperationException exception = assertThrows(
                 ForbiddenOperationException.class,
-                () -> bookingController.create(request, auth)
+                () -> bookingController.create(request, null, auth)
         );
 
         assertEquals("Authentication is required", exception.getMessage());

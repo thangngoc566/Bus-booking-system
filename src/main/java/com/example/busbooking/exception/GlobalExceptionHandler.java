@@ -136,6 +136,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return reply(request, 409, "INSUFFICIENT_SEATS", error.getMessage(), Map.of(), new HttpHeaders());
     }
 
+    @ExceptionHandler(IdempotencyConflictException.class)
+    public ResponseEntity<Object> idempotencyConflict(IdempotencyConflictException error, WebRequest request) {
+        return reply(request, 409, "IDEMPOTENCY_CONFLICT", error.getMessage(), Map.of(), new HttpHeaders());
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Object> unexpected(WebRequest request) {
         // Do not serialize SQL, credentials, rejected values or exception messages.

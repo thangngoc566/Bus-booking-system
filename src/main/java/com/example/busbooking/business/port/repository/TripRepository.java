@@ -7,6 +7,7 @@ import com.example.busbooking.domain.model.Trip;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -27,6 +28,24 @@ public interface TripRepository {
 
     PageResult<Trip> search(Long originId, Long destinationId, LocalDate departureDate, PageQuery pageQuery);
 
+    /**
+     * Legacy Phase 1 unpaginated admin listing kept as a {@code default} compatibility bridge
+     * for decorators compiled against the Stage 1 port contract.
+     */
+    @Deprecated(since = "phase2-stage1")
+    default List<Trip> findForAdmin(Long routeId, TripStatus status, LocalDate departureDate) {
+        return findForAdmin(routeId, status, departureDate, PageQuery.firstPage()).items();
+    }
+
+    /**
+     * Legacy Phase 1 unpaginated public search kept as a {@code default} compatibility bridge
+     * for decorators compiled against the Stage 1 port contract.
+     */
+    @Deprecated(since = "phase2-stage1")
+    default List<Trip> search(Long originId, Long destinationId, LocalDate departureDate) {
+        return search(originId, destinationId, departureDate, PageQuery.firstPage()).items();
+    }
+
     Trip save(Trip trip);
 
     Optional<Trip> findById(Long tripId);
@@ -34,8 +53,11 @@ public interface TripRepository {
     /**
      * Lightweight single-table scalar lookup without route/vehicle joins or lazy loads,
      * used to classify booking rejection reasons directly against PostgreSQL.
+     * Defaults to {@link #findById(Long)} so existing decorators remain source-compatible.
      */
-    Optional<Trip> findScalarById(Long tripId);
+    default Optional<Trip> findScalarById(Long tripId) {
+        return findById(tripId);
+    }
 
     /**
      * Locks the trip row ({@code FOR UPDATE}) and maps scalar columns only (zero lazy loads).

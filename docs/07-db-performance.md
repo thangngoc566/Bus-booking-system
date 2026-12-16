@@ -90,7 +90,7 @@ Tệp seed chuẩn: `load-tests/datasets/busbooking_seed_large.sql` (thuần Pos
 
 ## 3. Chữ ký cuối cùng của `TripRepository` & Quy ước Bean Wiring cho Thành viên B
 
-### 3.1. Hợp đồng Port `TripRepository` (đã gỡ legacy Pha 1 ở Giai đoạn 2)
+### 3.1. Hợp đồng Port `TripRepository` (tương thích ngược hoàn toàn với `CachingTripRepository` của B)
 
 ```java
 public interface TripRepository {
@@ -100,13 +100,19 @@ public interface TripRepository {
 
     // --- Đọc/Khóa đi thẳng PostgreSQL (B delegate trực tiếp, không cache) ---
     PageResult<Trip> findForAdmin(Long routeId, TripStatus status, LocalDate departureDate, PageQuery pageQuery);
-    Optional<Trip> findScalarById(Long tripId);
+    default Optional<Trip> findScalarById(Long tripId) { return findById(tripId); }
     Optional<Trip> findByIdForUpdate(Long tripId);
 
     // --- Ghi làm thay đổi trạng thái (B đăng ký TransactionSynchronization.afterCommit để evict cache) ---
     Trip save(Trip trip);
     boolean updateAvailableSeats(Long tripId, int seatDelta);
     Optional<BigDecimal> deductSeatsIfScheduled(Long tripId, int quantity);
+
+    // --- Bridge default @Deprecated giữ tương thích biên dịch/test với decorator GĐ 1 của B ---
+    @Deprecated(since = "phase2-stage1")
+    default List<Trip> search(Long originId, Long destinationId, LocalDate departureDate) { ... }
+    @Deprecated(since = "phase2-stage1")
+    default List<Trip> findForAdmin(Long routeId, TripStatus status, LocalDate departureDate) { ... }
 }
 ```
 

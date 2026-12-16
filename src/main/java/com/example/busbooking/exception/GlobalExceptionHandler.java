@@ -1,11 +1,16 @@
 package com.example.busbooking.exception;
 
 import com.example.busbooking.domain.exception.*;
+import jakarta.persistence.LockTimeoutException;
+import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.*;
+import org.springframework.jdbc.UncategorizedSQLException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.context.request.*;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+import java.sql.SQLException;
 import java.util.*;
 
 @RestControllerAdvice
@@ -139,6 +144,34 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(IdempotencyConflictException.class)
     public ResponseEntity<Object> idempotencyConflict(IdempotencyConflictException error, WebRequest request) {
         return reply(request, 409, "IDEMPOTENCY_CONFLICT", error.getMessage(), Map.of(), new HttpHeaders());
+    }
+
+    @ExceptionHandler({PessimisticLockingFailureException.class, QueryTimeoutException.class, LockTimeoutException.class})
+    public ResponseEntity<Object> lockTimeout(WebRequest request) {
+        return lockTimeoutReply(request);
+    }
+
+    @ExceptionHandler(UncategorizedSQLException.class)
+    public ResponseEntity<Object> uncategorizedSql(UncategorizedSQLException error, WebRequest request) {
+        if (hasSqlState(error, "55P03")) {
+            return lockTimeoutReply(request);
+        }
+        return unexpected(request);
+    }
+
+    private ResponseEntity<Object> lockTimeoutReply(WebRequest request) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.RETRY_AFTER, "1");
+        return reply(request, 503, "LOCK_TIMEOUT", "Resource is temporarily busy; please retry", Map.of(), headers);
+    }
+
+    private static boolean hasSqlState(Throwable error, String sqlState) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SQLException sqlEx && sqlState.equals(sqlEx.getSQLState())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @ExceptionHandler(Exception.class)

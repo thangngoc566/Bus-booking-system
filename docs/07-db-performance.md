@@ -1,7 +1,7 @@
 # 7. Tối ưu PostgreSQL, Truy vấn & Đường ghi Booking (Pha 2 — Thành viên A)
 
 > Tài liệu này do **Thành viên A** quản lý theo quy ước Pha 2 (`docsAI/chiaviec.md`), không chỉnh sửa trực tiếp các tài liệu lịch sử `docs/01-06` của Pha 1.
-> **Trạng thái hiện tại:** Hoàn tất bàn giao **Giai đoạn 1** (bộ seed lớn + fixture Locust, hợp đồng phân trang thuần domain, chữ ký `TripRepository`/`BookingRepository`, script chẩn đoán `EXPLAIN (ANALYZE, BUFFERS)` và các điểm cần chốt với B & C).
+> **Trạng thái hiện tại:** Hoàn tất **Giai đoạn 1 & Giai đoạn 2** (đã xác minh **339/339 test Maven** trên PostgreSQL 16.16, nạp sạch bộ seed 20.000 trips / 50.000 bookings với `trips_with_incorrect_seat_balance = 0`, và đo đầy đủ `EXPLAIN (ANALYZE, BUFFERS)` Trước – Sau).
 
 ---
 
@@ -27,11 +27,11 @@ Tệp seed chuẩn: `load-tests/datasets/busbooking_seed_large.sql` (thuần Pos
 | `bookings` | **50.000** | 48.500 booking lịch sử trên Partition A1 + 1.500 booking lấp đầy Partition A2; mỗi `USER` có đúng 50 booking (`GET /api/users/me/bookings`) |
 
 - **Mật khẩu giả lập chỉ dùng cho load-test:** `LoadTest@2026` (hash BCrypt strength 10 đã kiểm chứng tương thích `BCryptPasswordHasher`). **Không bao giờ** dùng tài khoản hay seed này trên môi trường dev/production.
-- **Đảm bảo tính nhất quán ghế (`seat_consistency.sql`):** Cuối script tự đồng bộ `trips.available_seats = v.seat_capacity - COALESCE(SUM(confirmed), 0)` và chạy khối `DO $verify$` ném lỗi ngay nếu `trips_with_incorrect_seat_balance <> 0`.
+- **Kiểm chứng thực tế trên PostgreSQL 16.16:** Chạy nạp `busbooking_seed_large.sql` thành công 100%, kiểm chứng với `load-tests/scripts/common/seat_consistency.sql` trả về **`trips_with_incorrect_seat_balance = 0`**.
 
 ### 1.2. Cách nạp seed và fixture JSON cho Locust
 
-1. Khởi động backend (hoặc chạy Flyway V1–V16) trên database benchmark/Kaggle trống.
+1. Khởi động backend (hoặc áp dụng Flyway V1–V18) trên database benchmark/Kaggle trống.
 2. Nạp seed lớn (1 lệnh duy nhất):
    ```bash
    psql "$DB_URL" -v ON_ERROR_STOP=1 -f load-tests/datasets/busbooking_seed_large.sql
@@ -50,23 +50,20 @@ Tệp seed chuẩn: `load-tests/datasets/busbooking_seed_large.sql` (thuần Pos
 
 ---
 
-## 2. Hợp đồng phân trang thuần Domain & JSON API (Chốt cho B và C)
+## 2. Hợp đồng phân trang thuần Domain & JSON API (Đã triển khai)
 
 ### 2.1. Domain models (không phụ thuộc Spring Data)
 
-Đã triển khai trong `src/main/java/com/example/busbooking/domain/model/`:
-
-- **`PageQuery(int page, int size)`** — Java `record`:
-  - `DEFAULT_PAGE = 0` (0-based), `DEFAULT_SIZE = 20`, `MAX_SIZE = 100`.
-  - `PageQuery.of(Integer page, Integer size)`: tự gán mặc định nếu tham số `null`; ném `BusinessException` (HTTP `400`) nếu `page < 0`, `size < 1` hoặc `size > 100`.
-  - Hỗ trợ `offset()` trả `long`.
-- **`PageResult<T>(List<T> items, int page, int size, long totalElements, int totalPages, boolean hasNext, boolean hasPrevious)`** — Java `record`:
-  - Danh sách `items` luôn bất biến (`List.copyOf(items)`), không null.
-  - `PageResult.of(items, query, totalElements)`, `PageResult.empty(query)`, và `map(Function<T, R>)`.
+- `domain/model/PageQuery(int page, int size)`: Java `record` thuần domain, 0-based (`DEFAULT_PAGE = 0`, `DEFAULT_SIZE = 20`, `MAX_SIZE = 100`), ném `BusinessException` (HTTP `400`) khi `page < 0` hoặc `size < 1` hoặc `size > 100`.
+- `domain/model/PageResult<T>(List<T> items, int page, int size, long totalElements, int totalPages, boolean hasNext, boolean hasPrevious)`: Java `record` thuần domain với `items` bất biến (`List.copyOf`).
 
 ### 2.2. JSON response chuẩn HTTP (`PageResponse<T>`)
 
-Đã triển khai tại `src/main/java/com/example/busbooking/api/dto/common/PageResponse.java`:
+Đã triển khai cho **4 endpoint dữ liệu lớn**:
+1. `GET /api/trips` → `PageResponse<TripResponse>` *(lọc mặc định `status = 'SCHEDULED' AND available_seats > 0`; sắp xếp `departureTime ASC, id ASC`)*
+2. `GET /api/users/me/bookings` → `PageResponse<BookingHistoryResponse>` *(sắp xếp `bookedAt DESC, id DESC`)*
+3. `GET /api/admin/trips` → `PageResponse<TripResponse>` *(đủ mọi trạng thái; sắp xếp `departureTime ASC, id ASC`)*
+4. `GET /api/admin/bookings` → `PageResponse<BookingResponse>` *(sắp xếp `bookedAt DESC, id DESC`)*
 
 ```json
 {
@@ -80,124 +77,133 @@ Tệp seed chuẩn: `load-tests/datasets/busbooking_seed_large.sql` (thuần Pos
 }
 ```
 
-- Tên khóa mảng là **`items`** — khớp trực tiếp với ưu tiên đầu tiên trong `load-tests/scripts/common/locust_helpers.py` (`extract_items_from_response`).
-- Tham số query HTTP thống nhất: `?page=0&size=20` (0-based, tối đa `size=100`).
+- Tham số query: `?page=0&size=20` (mặc định `page=0, size=20`, tối đa `size=100`).
+- `GET /api/trips/{id}` giữ nguyên trả mọi trạng thái (bao gồm `CANCELLED` như Trip ID `3` trong Scenario 1).
+- 4 endpoint danh mục Admin quy mô nhỏ (`locations`, `operators`, `routes`, `vehicles`) giữ nguyên định dạng danh sách để tương thích với cache danh mục của B và bộ test catalog Pha 1.
 
 ### 2.3. Lưu ý Jackson 3 / Redis Serialization cho Thành viên B
 
-- `PageResult<T>`, `PageQuery`, `RouteSummary`, `VehicleSummary`, `Location` đều là **Java `record`** → Jackson 3 (`tools.jackson.databind.ObjectMapper`) serialize/deserialize trực tiếp không cần cấu hình thêm.
-- **Lưu ý quan trọng về `Trip`:** `domain/model/Trip` hiện là `class` có **2 constructor** (8 tham số và 10 tham số) và không có default constructor (giữ nguyên tính thuần domain không gắn annotation Jackson). Vì vậy trong package `cache/`, Thành viên B nên dùng **Jackson MixIn** đăng ký `@JsonCreator` cho constructor 10 tham số của `Trip` hoặc lưu qua **cache DTO dạng `record`** nội bộ trong `cache/` để tránh lỗi deserialize từ Redis.
+- `PageResult<T>`, `PageQuery`, `RouteSummary`, `VehicleSummary`, `Location` đều là **Java `record`** → Jackson 3 serialize/deserialize trực tiếp.
+- `domain/model/Trip` có **2 constructor** (8 và 10 tham số), không gắn annotation Jackson để giữ sạch tầng domain → trong package `cache/`, Thành viên B nên dùng **Jackson MixIn** đăng ký `@JsonCreator` cho constructor 10 tham số hoặc lưu qua **cache DTO dạng `record`** nội bộ.
 
 ---
 
-## 3. Chữ ký mới của `TripRepository` & Quy ước Bean Wiring cho Thành viên B
+## 3. Chữ ký cuối cùng của `TripRepository` & Quy ước Bean Wiring cho Thành viên B
 
-### 3.1. Hợp đồng Port `TripRepository` (đã chốt trong code Giai đoạn 1)
+### 3.1. Hợp đồng Port `TripRepository` (đã gỡ legacy Pha 1 ở Giai đoạn 2)
 
 ```java
 public interface TripRepository {
-    // --- Đọc có phân trang (Pha 2) ---
+    // --- Đọc cache được (B bọc Cache-Aside) ---
     PageResult<Trip> search(Long originId, Long destinationId, LocalDate departureDate, PageQuery pageQuery);
-    PageResult<Trip> findForAdmin(Long routeId, TripStatus status, LocalDate departureDate, PageQuery pageQuery);
     Optional<Trip> findById(Long tripId);
 
-    // --- Ghi / Khóa (Pha 2) ---
-    Trip save(Trip trip);
+    // --- Đọc/Khóa đi thẳng PostgreSQL (B delegate trực tiếp, không cache) ---
+    PageResult<Trip> findForAdmin(Long routeId, TripStatus status, LocalDate departureDate, PageQuery pageQuery);
+    Optional<Trip> findScalarById(Long tripId);
     Optional<Trip> findByIdForUpdate(Long tripId);
+
+    // --- Ghi làm thay đổi trạng thái (B đăng ký TransactionSynchronization.afterCommit để evict cache) ---
+    Trip save(Trip trip);
     boolean updateAvailableSeats(Long tripId, int seatDelta);
     Optional<BigDecimal> deductSeatsIfScheduled(Long tripId, int quantity);
-
-    // --- Legacy Pha 1 (tạm giữ @Deprecated ở Giai đoạn 1, gỡ ở Giai đoạn 2) ---
-    @Deprecated(since = "phase2-stage1", forRemoval = true)
-    List<Trip> search(Long originId, Long destinationId, LocalDate departureDate);
-    @Deprecated(since = "phase2-stage1", forRemoval = true)
-    List<Trip> findForAdmin(Long routeId, TripStatus status, LocalDate departureDate);
 }
 ```
 
-*(Tương tự, `BookingRepository` cũng đã bổ sung `PageResult<Booking> findByUserId(Long userId, PageQuery pageQuery)` và `PageResult<Booking> findForAdmin(Long userId, Long tripId, BookingStatus status, PageQuery pageQuery)`.)*
+### 3.2. Hướng dẫn tích hợp Decorator cho Thành viên B
 
-### 3.2. Hướng dẫn tích hợp Decorator cho Thành viên B (không đụng code A)
-
-1. **Cách wiring Spring Bean tránh trùng bean:**
-   - Adapter của A là `@Component public class TripRepositoryAdapter implements TripRepository` (bean name mặc định `tripRepositoryAdapter`, **không** gắn `@Primary`) và `LocationRepositoryAdapter` (bean name `locationRepositoryAdapter`, **không** gắn `@Primary`).
-   - Trong package `cache/`, B tạo `@Component @Primary @ConditionalOnProperty(name = "cache.redis.enabled", havingValue = "true")` (hoặc khai báo qua `@Configuration`) bọc `@Qualifier("tripRepositoryAdapter") TripRepository delegate` (và tương tự cho `LocationRepository`).
-   - Khi Redis cache tắt (mặc định trong unit/integration test không bật Redis), Spring tự động inject trực tiếp adapter của A.
-2. **Phân định Read Cache vs `afterCommit` Invalidation trên `TripRepository`:**
-   - **Cache-Aside (đọc):**
-     - `findById(tripId)` → key dạng `trip:detail:{tripId}`.
-     - `search(originId, destinationId, departureDate, pageQuery)` → key dạng `trip:search:v{version}:{originId}:{destinationId}:{date}:{page}:{size}` (TTL ngắn + jitter).
-     - Không cache `findForAdmin(...)` và `findByIdForUpdate(...)`.
-   - **Vô hiệu hóa an toàn sau commit (`TransactionSynchronizationManager.registerSynchronization` → `afterCommit()`):**
-     - `save(trip)` → xóa `trip:detail:{saved.getId()}` và tăng version/xóa namespace `trip:search`.
-     - `updateAvailableSeats(tripId, seatDelta)` (khi trả `true`, ví dụ hủy booking) → xóa `trip:detail:{tripId}` và vô hiệu hóa search cache.
-     - `deductSeatsIfScheduled(tripId, quantity)` (khi trả `Optional.isPresent()`, luồng đặt vé Pha 2) → xóa `trip:detail:{tripId}` và vô hiệu hóa search cache.
-   - Ghi nhận metric qua bean `CacheMetricsRecorder` đã được Thành viên C tạo sẵn tại `com.example.busbooking.observability.CacheMetricsRecorder`.
-3. **Lưu ý bổ sung cho B về `CurrentUserLoader`:**
-   - `security/CurrentUserLoader` đang khai báo `public final class` (không thể subclass/CGLIB proxy). B nên bọc lớp cache quanh port `UserRepository` (hoặc trao đổi nhóm để bỏ từ khóa `final` / trích xuất interface trước khi triển khai cache xác thực).
+- `TripRepositoryAdapter` (bean `tripRepositoryAdapter`) và `LocationRepositoryAdapter` (bean `locationRepositoryAdapter`) đều **không** gắn `@Primary`. B tạo `@Component @Primary @ConditionalOnProperty(name = "cache.redis.enabled", havingValue = "true")` bọc `@Qualifier("tripRepositoryAdapter") TripRepository` và ghi nhận metric qua `CacheMetricsRecorder` của C.
+- Vô hiệu hóa cache `trip:detail:{tripId}` + namespace `trip:search` trong `afterCommit()` khi `save(...)`, `updateAvailableSeats(...) == true`, hoặc `deductSeatsIfScheduled(...).isPresent()`.
+- `security/CurrentUserLoader` đang là `public final class`, nên B bọc cache auth qua `UserRepository` hoặc trao đổi nhóm để bỏ `final`/trích xuất interface.
 
 ---
 
-## 4. Điểm cần thống nhất với nhóm (Quy tắc lọc `GET /api/trips` & Phạm vi phân trang)
+## 4. Tối ưu Đường đọc, Đường ghi Booking & Idempotency (Giai đoạn 2)
 
-### 4.1. Quy tắc lọc mặc định cho `GET /api/trips`
+### 4.1. Loại bỏ `:skipX = true OR ...` bằng JPA Specification + `@Transactional(readOnly = true)`
+- Tạo `TripSpecifications` và `BookingSpecifications`; `SpringDataTripRepository` và `SpringDataBookingRepository` kế thừa `JpaSpecificationExecutor` kèm `@EntityGraph(attributePaths = {"route", "route.origin", "route.destination", "vehicle", "vehicle.operator"})` cho truy vấn phân trang `trips` (toàn bộ là `@ManyToOne`, không có collection fetch → PostgreSQL thực thi `LIMIT/OFFSET` ở tầng SQL, không phân trang trong RAM).
+- Bổ sung `@Transactional(readOnly = true)` cho `TripService.searchTrips()` và `TripService.getTripById()`.
 
-| Tiêu chí | Phương án A (Khuyến nghị): Lọc mặc định chuyến đặt được | Phương án B: Giữ nguyên trả mọi trạng thái như Pha 1 |
-|---|---|---|
-| Điều kiện mặc định `GET /api/trips` | `status = 'SCHEDULED' AND available_seats > 0` | Không lọc `status` hay `available_seats` |
-| `GET /api/trips/{id}` & `GET /api/admin/trips` | Giữ nguyên trả mọi trạng thái (`CANCELLED`, `COMPLETED`, ...) | Giữ nguyên |
-| Ý nghĩa nghiệp vụ | Đúng bài toán tìm chuyến để đặt vé; không trả chuyến đã hủy hoặc hết chỗ | Có thể trả chuyến `CANCELLED` / hết ghế lên danh sách tìm kiếm |
-| Tác động benchmark M0 vs M1 | Tập kết quả trên seed 20.000 trips giảm từ 20.000 xuống ~17.000 chuyến (giảm ~15%). Cần ghi minh bạch trong báo cáo tải | Tập kết quả y hệt M0 |
-| Tác động `scenario_1_baseline_replay.py` | **Không ảnh hưởng** `GET /api/trips/3` (vì là endpoint detail `{id}`) | Không ảnh hưởng |
+### 4.2. Giải quyết nút cổ chai 83% CPU trên `POST /api/bookings` & `DELETE /api/bookings/{id}`
+- **Xóa Reflection trong `BookingPersistenceMapper.toEntity()`:** Thay `getDeclaredConstructor().newInstance()` bằng `new BookingEntity()`.
+- **Loại bỏ hoàn toàn 5 câu `SELECT` lazy-load khi giữ khóa `FOR UPDATE`:**
+  - Thêm `TripPersistenceMapper.toDomainWithoutSummaries(TripEntity)` và áp dụng cho `TripRepositoryAdapter.findByIdForUpdate()` + `findScalarById()`.
+  - **`BookingService.create()`** chuyển sang **Atomic Conditional Update** qua `TripRepository.deductSeatsIfScheduled()`:
+    ```sql
+    UPDATE trips
+    SET available_seats = available_seats - ?
+    WHERE id = ? AND status = 'SCHEDULED' AND available_seats >= ?
+    RETURNING price
+    ```
+    Giảm số câu SQL trên đường thành công từ **8 câu** (1 `SELECT FOR UPDATE` + 5 lazy-load `SELECT` + 1 `UPDATE` + 1 `INSERT`) xuống còn **2 câu** (1 `UPDATE ... RETURNING price` + 1 `INSERT`). Chỉ khi `UPDATE` trả về 0 dòng mới chạy 1 câu `findScalarById` nhẹ để phân biệt chính xác `404` / `400` / `409`.
+  - **`BookingService.cancel()`** vẫn khóa `booking` và `trip` bằng `findByIdForUpdate()` (0 lazy-load) và kiểm tra trần sức chứa xe ngay trong câu `UPDATE` nguyên tử của `SpringDataTripRepository.updateAvailableSeats()`:
+    `t.availableSeats + :seatDelta <= (SELECT v.seatCapacity FROM VehicleEntity v WHERE v.id = t.vehicleId)`.
+- **Lợi ích HOT Update trong PostgreSQL:** Cột `trips.available_seats` cố ý **không** đưa vào bất kỳ index nào của V17, giúp PostgreSQL thực hiện **Heap-Only Tuple (HOT) Update** trên `POST /api/bookings` mà không phải cập nhật lại các B-Tree index của `trips`.
 
-**Đề xuất chốt:** Chọn **Phương án A** (`status = 'SCHEDULED' AND available_seats > 0` cho `GET /api/trips`), đồng thời giữ `GET /api/trips/{id}` và `GET /api/admin/trips` hiển thị đủ mọi trạng thái. Thành viên C ghi chú minh bạch điều kiện lọc này khi đối chiếu M0 vs M1. *(Nếu nhóm muốn giữ Phương án B để M0/M1 tương đồng 100% về tập dữ liệu lọc, chỉ cần xác nhận trước khi triển khai Giai đoạn 2.)*
-
-### 4.2. Phạm vi phân trang các endpoint danh sách
-
-- **Bắt buộc phân trang ở Giai đoạn 2 (4 endpoint dữ liệu lớn tăng trưởng theo thời gian):**
-  1. `GET /api/trips` → `PageResponse<TripResponse>`
-  2. `GET /api/users/me/bookings` → `PageResponse<BookingHistoryResponse>`
-  3. `GET /api/admin/trips` → `PageResponse<TripResponse>`
-  4. `GET /api/admin/bookings` → `PageResponse<BookingResponse>`
-- **4 endpoint danh mục Admin quy mô nhỏ (`locations`, `operators`, `routes`, `vehicles`):** Đề xuất giữ nguyên danh sách (hoặc bổ sung `page`/`size` tùy chọn ở cuối Pha 2) vì số bản ghi rất nhỏ (10–100 dòng), `GET /api/locations` được B cache nguyên danh mục, và tránh phải viết lại toàn bộ integration test catalog của Pha 1.
+### 4.3. Cơ chế Idempotency (`V18__add_booking_idempotency.sql`)
+- Thêm cột `bookings.idempotency_key VARCHAR(128)` (nullable, ràng buộc non-blank trimmed) và partial unique index:
+  ```sql
+  CREATE UNIQUE INDEX uk_bookings_user_idempotency_key
+      ON public.bookings (user_id, idempotency_key)
+      WHERE idempotency_key IS NOT NULL;
+  ```
+- **Hợp đồng HTTP `POST /api/bookings` (gửi C cập nhật OpenAPI & Scenario 4):**
+  - Header tùy chọn: `Idempotency-Key` (1–128 ký tự sau trim; rỗng hoặc > 128 ký tự trả `400 BUSINESS_ERROR`).
+  - Lần đầu: trả `201 Created` + `BookingResponse`.
+  - Lặp lại cùng `(user_id, Idempotency-Key)` và cùng payload `(tripId, quantity, passengerName, passengerPhone)`: trả `201 Created` + header `Idempotency-Replayed: true` + đúng `BookingResponse` ban đầu, **không** trừ ghế lần hai.
+  - Lặp lại cùng `(user_id, Idempotency-Key)` nhưng **khác payload**: trả `409 Conflict` (`IDEMPOTENCY_CONFLICT`).
+  - Hai `user_id` khác nhau dùng cùng giá trị `Idempotency-Key`: độc lập, không xung đột.
+  - **An toàn đồng thời (Race Condition):** Phân tách ranh giới giao dịch bằng `TransactionTemplate` trong `BookingService`: nếu 2 request cùng key chạy song song và request thứ 2 đụng `uk_bookings_user_idempotency_key` (`SQLState 23505`), giao dịch thứ 2 **rollback toàn bộ** (tự hoàn lại ghế đã trừ) rồi đọc & phát lại booking đã commit. Trường hợp tranh chấp đúng chiếc ghế cuối cùng với cùng key, nhánh `deductSeatsIfScheduled.isEmpty()` cũng kiểm tra lại `findByUserIdAndIdempotencyKey` trước khi trả `409 INSUFFICIENT_SEATS`.
+  - *Ghi chú CORS cho C:* Nếu cần trình duyệt cross-origin gửi/đọc 2 header này, bổ sung `"Idempotency-Key"` vào `allowedHeaders` và `"Idempotency-Replayed"` vào `exposedHeaders` trong `SecurityConfig.java`.
 
 ---
 
-## 5. Chẩn đoán Baseline `EXPLAIN (ANALYZE, BUFFERS)` (Trước V17) & Dự kiến Index V17
+## 5. Kết quả đo `EXPLAIN (ANALYZE, BUFFERS)` Trước vs Sau (PostgreSQL 16.16)
 
-### 5.1. Script tái lập chẩn đoán
+### 5.1. Điều kiện đo và tái lập
+- **Môi trường đo:** PostgreSQL `16.16` (Docker `postgres:16-alpine`), dữ liệu từ `load-tests/datasets/busbooking_seed_large.sql` (**20.000 `trips` [4.872 kB]**, **50.000 `bookings` [10.048 kB]**, **1.002 `users`**, **50 `routes`**), đã `ANALYZE`.
+- **Script tái lập:**
+  - Trước V17: `load-tests/datasets/explain_baseline.sql` (schema V1–V16, 18 index).
+  - Sau V17/V18: `load-tests/datasets/explain_after_v17.sql` (schema V1–V18, 27 index).
 
-Script chuẩn đã được tạo tại `load-tests/datasets/explain_baseline.sql`. Chạy trên PostgreSQL 16 sau khi nạp `busbooking_seed_large.sql`:
+### 5.2. Bảng đối chiếu chi tiết Trước – Sau
 
-```bash
-psql "$DB_URL" -v ON_ERROR_STOP=1 -f load-tests/datasets/explain_baseline.sql \
-    > docs/explain_baseline_raw.txt
-```
-
-> **Ghi chú môi trường:** Máy phát triển hiện tại chưa cài PostgreSQL/Docker cục bộ, nên bảng số liệu đo thực tế dưới đây để trạng thái **Chờ đo trên PostgreSQL 16** (sẽ điền số liệu đo thật từ `explain_baseline.sql` trước khi tạo migration V17, không ước lượng hay điền giả số liệu).
-
-### 5.2. Bảng ghi nhận kết quả `EXPLAIN (ANALYZE, BUFFERS)` (Trước vs Sau V17 + Specification)
-
-| # | Truy vấn | Nguyên nhân nghẽn đã xác định trong code Pha 1 | Plan & Thời gian Trước (Pha 1 / V16) | Plan & Thời gian Sau (V17 + Spec + Page) |
+| # | Truy vấn | Trước (V16 + `:skipX` + Không phân trang) | Sau (V17/V18 + JPA Spec + `LIMIT 20`) | Cải thiện đo được |
 |---|---|---|---|---|
-| **1A** | `GET /api/trips` (origin + dest + date) | `(:skipX = true OR ...)` buộc generic plan dùng Seq Scan trên `trips` (20k rows); V16 đã bỏ `idx_trips_route_id` và `idx_routes_destination_id` | *Chờ chạy `explain_baseline.sql`* | *Đo ở Giai đoạn 2* |
-| **1B** | `GET /api/trips` (origin + dest, không date) | Thiếu index `(route_id, departure_time, id)` + không có `LIMIT/OFFSET` | *Chờ chạy `explain_baseline.sql`* | *Đo ở Giai đoạn 2* |
-| **1C** | `GET /api/trips` (không lọc) | Trả toàn bộ 20.000 dòng kèm 5 `JOIN` và `Sort` toàn bảng | *Chờ chạy `explain_baseline.sql`* | *Đo ở Giai đoạn 2* |
-| **2** | `GET /api/admin/trips` (route + status + date) | `(:skipX = true OR ...)` + thiếu composite index `(route_id, departure_time, id)` và `(status, departure_time)` | *Chờ chạy `explain_baseline.sql`* | *Đo ở Giai đoạn 2* |
-| **3** | `GET /api/users/me/bookings` | Thiếu hoàn toàn index trên `bookings.user_id` → Seq Scan 50.000 dòng + Sort theo `booked_at DESC` | *Chờ chạy `explain_baseline.sql`* | *Đo ở Giai đoạn 2* |
-| **4** | `GET /api/admin/bookings` (trip + status) | `(:skipX = true OR ...)` + thiếu index `bookings(trip_id, status)` → Seq Scan 50.000 dòng | *Chờ chạy `explain_baseline.sql`* | *Đo ở Giai đoạn 2* |
-| **5** | `countConfirmedSeats(tripId)` | Thiếu index `bookings(trip_id, status)` → Seq Scan 50.000 dòng mỗi lần admin đổi xe / hủy chuyến | *Chờ chạy `explain_baseline.sql`* | *Đo ở Giai đoạn 2* |
-| **6** | `POST /api/bookings` (Write Path) | Giữ khóa `FOR UPDATE` trong khi bắn thêm 5 câu SELECT lazy-load (`routes`, 2×`locations`, `vehicles`, `bus_operators`) + Reflection trong `BookingPersistenceMapper` | *Chờ chạy `explain_baseline.sql`* | *Đo ở Giai đoạn 2* |
+| **1A** | `GET /api/trips` (`origin=1, dest=2, date=2026-11-01`) | `Seq Scan on trips` (loại 19.686 dòng) + `Sort` · **2,999 ms** · **503 buffers** | `Bitmap Index Scan` (`idx_trips_route_departure_id`) · **0,379 ms** · **78 buffers** | **Nhanh hơn 7,9×**, giảm **84% buffers** |
+| **1B** | `GET /api/trips` (`origin=1, dest=2`, không date) | `Seq Scan on trips` (20k dòng) + `Sort` 400 dòng · **8,690 ms** · **500 buffers** | `Index Scan` (`idx_trips_status_departure_id`) + `LIMIT 20`, bỏ `Sort` · **1,992 ms** | **Nhanh hơn 4,4×** *(không cần Sort)* |
+| **1C** | `GET /api/trips` (không lọc) | `Seq Scan` + 5 `Hash Join` + `Sort` 20.000 dòng (3.815 kB RAM) · **43,696 ms** · **500 buffers** | `Index Scan` (`idx_trips_status_departure_id`) + `LIMIT 20` (bỏ `Sort`) · **0,287 ms** · **78 buffers** | **Nhanh hơn 152×**, giảm **84% buffers** |
+| **2A** | `GET /api/admin/trips` (`route=1, status=SCHEDULED, date`) | `Seq Scan on trips` (loại 19.997 dòng) · **2,246 ms** · **500 buffers** | `Bitmap Index Scan` (`idx_trips_route_departure_id`) · **0,545 ms** · **79 buffers** | **Nhanh hơn 4,1×**, giảm **84% buffers** |
+| **2B** | `GET /api/admin/trips` (`status=SCHEDULED`) | `Seq Scan` + `Sort` 17.271 dòng (2.253 kB RAM) · **33,387 ms** · **500 buffers** | `Index Scan` (`idx_trips_status_departure_id`) + `LIMIT 20` (bỏ `Sort`) · **0,341 ms** · **68 buffers** | **Nhanh hơn 98×**, giảm **86% buffers** |
+| **3** | `GET /api/users/me/bookings` (`user_id=42`) | `Seq Scan on bookings` (loại 49.950 dòng) + `Sort` · **4,821 ms** · **863 buffers** | `Index Scan` (`idx_bookings_user_booked_at_id`) + `LIMIT 20` (bỏ `Sort`) · **0,129 ms** · **23 buffers** | **Nhanh hơn 37×**, giảm **97% buffers** |
+| **4** | `GET /api/admin/bookings` (`trip_id=100, status=CONFIRMED`) | `Seq Scan on bookings` (loại 50.000 dòng) · **6,960 ms** · **863 buffers** | `Bitmap Index Scan` (`idx_bookings_trip_status`) · **0,080 ms** · **2 buffers** | **Nhanh hơn 87×**, giảm **99,8% buffers** |
+| **5** | `countConfirmedSeats(trip_id=100)` | `Seq Scan on bookings` (loại 50.000 dòng) · **6,899 ms** · **863 buffers** | `Bitmap Index Scan` (`idx_bookings_trip_status`) · **0,056 ms** · **2 buffers** | **Nhanh hơn 123×**, giảm **99,8% buffers** |
+| **6A** | Tra cứu `Idempotency-Key` (`user_id, idempotency_key`) | *Chưa có ở Pha 1* | `Index Scan` (`uk_bookings_user_idempotency_key`) · **0,049 ms** · **2 buffers** | Tra cứu O(log N) tức thời |
+| **6B** | Đường ghi `POST /api/bookings` | 1 `SELECT FOR UPDATE` (0,157 ms) + **5 lazy `SELECT`** + 1 `UPDATE` (0,583 ms) + 1 `INSERT` = **8 SQL/request** + Reflection | 1 Atomic `UPDATE ... RETURNING price` (0,168 ms warm) + 1 `INSERT` = **2 SQL/request**, **0 lazy-load**, **0 Reflection**, HOT Update | **Giảm 75% số câu SQL**, rút ngắn thời gian giữ row lock |
 
-### 5.3. Danh sách Index dự kiến cho Migration V17 (xác nhận cuối bằng `EXPLAIN` ở Giai đoạn 2)
+### 5.3. Danh sách Index đã triển khai trong Migration V17 & V18
 
-| Tên Index | Bảng & Cột | Lý do / Truy vấn hưởng lợi |
-|---|---|---|
-| `idx_routes_destination_id` | `routes (destination_id)` | Khôi phục từ V16; hỗ trợ tìm chuyến chỉ lọc `destinationId` |
-| `idx_vehicles_operator_id` | `vehicles (operator_id)` | Khôi phục từ V16; hỗ trợ `GET /api/admin/vehicles?operatorId=` & kiểm tra FK |
-| `idx_trips_vehicle_id` | `trips (vehicle_id)` | Khôi phục từ V16; hỗ trợ `VehicleRepository.hasAnyTrips` / `hasOperationalTrips` |
-| `idx_trips_route_id` | `trips (route_id)` | Khôi phục từ V16 *(sẽ cân nhắc bỏ nếu `idx_trips_route_departure_id` đã phủ hoàn toàn prefix `route_id` qua kết quả `EXPLAIN`)* |
-| `idx_trips_route_departure_id` | `trips (route_id, departure_time, id)` | Phủ trực tiếp `GET /api/trips` & `GET /api/admin/trips` theo tuyến + khoảng ngày + thứ tự `ORDER BY departure_time, id` |
-| `idx_trips_status_departure` | `trips (status, departure_time, id)` | Phủ `GET /api/trips` không lọc tuyến (chỉ lọc `SCHEDULED`) và `GET /api/admin/trips?status=` |
-| `idx_bookings_user_booked_at` | `bookings (user_id, booked_at DESC, id DESC)` | Loại bỏ Seq Scan 50k dòng + Sort cho `GET /api/users/me/bookings` |
-| `idx_bookings_trip_status` | `bookings (trip_id, status)` | Phủ `GET /api/admin/bookings?tripId=&status=`, `countConfirmedSeats` và `seat_consistency.sql` |
+| Migration | Tên Index | Bảng & Cột | Mục đích |
+|---|---|---|---|
+| **V17** | `idx_routes_destination_id` | `routes (destination_id)` | Khôi phục từ V16; lọc tuyến theo điểm đến |
+| **V17** | `idx_trips_route_id` | `trips (route_id)` | Khôi phục từ V16 *(lưu ý: tiền tố trùng `idx_trips_route_departure_id`, giữ lại theo yêu cầu khôi phục 4 index V16; có thể cân nhắc gộp nếu cần tối ưu bộ nhớ index)* |
+| **V17** | `idx_vehicles_operator_id` | `vehicles (operator_id)` | Khôi phục từ V16; lọc phương tiện theo nhà xe |
+| **V17** | `idx_trips_vehicle_id` | `trips (vehicle_id)` | Khôi phục từ V16; `hasAnyTrips` / `hasOperationalTrips` |
+| **V17** | `idx_trips_route_departure_id` | `trips (route_id, departure_time, id)` | Phủ 1A, 2A (`route_id` + khoảng ngày + thứ tự) |
+| **V17** | `idx_trips_status_departure_id` | `trips (status, departure_time, id)` | Phủ 1B, 1C, 2B (`status` + `ORDER BY departure_time, id LIMIT`) |
+| **V17** | `idx_bookings_user_booked_at_id` | `bookings (user_id, booked_at DESC, id DESC)` | Phủ lịch sử đặt vé không cần Sort (37× nhanh hơn) |
+| **V17** | `idx_bookings_trip_status` | `bookings (trip_id, status)` | Phủ `admin/bookings`, `countConfirmedSeats`, `seat_consistency.sql` (87–123× nhanh hơn) |
+| **V18** | `uk_bookings_user_idempotency_key` | `UNIQUE bookings (user_id, idempotency_key) WHERE idempotency_key IS NOT NULL` | Chống tạo booking lặp theo user & tra cứu nhanh 0,049 ms |
+
+*(Ghi chú phân tích thêm: thử nghiệm bổ sung composite `trips(route_id, status, departure_time, id)` giúp 1A giảm thêm từ 78 xuống 19 buffers [0,261 ms] và 2A từ 79 xuống 15 buffers [0,280 ms]; nhóm cân nhắc ở Giai đoạn 3 khi đo Mốc 1 trên Kaggle nếu cần tối ưu sâu hơn nữa.)*
+
+---
+
+## 6. Kiểm chứng tự động (Giai đoạn 2)
+
+- **Toàn bộ bộ test Maven (`.\mvnw.cmd -B test`) trên PostgreSQL 16.16:** **339/339 PASS** (0 failures, 0 errors, 0 skipped), bao gồm toàn bộ test Pha 1 đã cập nhật hợp đồng, 36 test observability của C và bộ integration test mới `Phase2PaginationIdempotencyAndConcurrencyIntegrationTest`:
+  - Xác nhận đủ 9 index V17/V18 hiện diện trong `pg_indexes`.
+  - Xác nhận lọc mặc định `SCHEDULED` + `available_seats > 0`, phân trang nhiều trang và chặn `page < 0`, `size = 0`, `size > 100`.
+  - Xác nhận `Idempotency-Key` tuần tự, xung đột payload `409 IDEMPOTENCY_CONFLICT`, cách ly giữa 2 user, và **storm 10 luồng đồng thời cùng `Idempotency-Key` trên đúng 1 ghế cuối** (cả 10 đều nhận cùng 1 booking ID, `available_seats = 0`, `COUNT(bookings) = 1`).
+  - Xác nhận **20 user độc lập tranh 3 ghế cuối đồng thời** → đúng 3 mã `201`, 17 mã `409 INSUFFICIENT_SEATS`, `available_seats = 0`, không oversell.
+- **Unit test Python (`load-tests/datasets/test_export_locust_fixtures.py`):** **3/3 PASS**.

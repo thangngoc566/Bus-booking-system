@@ -2,24 +2,30 @@ package com.example.busbooking.business;
 
 import com.example.busbooking.business.port.repository.BookingRepository;
 import com.example.busbooking.business.port.repository.TripRepository;
+import com.example.busbooking.business.result.BookingCreationResult;
 import com.example.busbooking.business.service.BookingService;
 import com.example.busbooking.domain.enums.BookingStatus;
 import com.example.busbooking.domain.enums.TripStatus;
 import com.example.busbooking.domain.exception.BusinessException;
+import com.example.busbooking.domain.exception.DuplicateIdempotencyKeyException;
 import com.example.busbooking.domain.exception.ForbiddenOperationException;
+import com.example.busbooking.domain.exception.IdempotencyConflictException;
 import com.example.busbooking.domain.exception.InsufficientSeatsException;
 import com.example.busbooking.domain.exception.ResourceNotFoundException;
 import com.example.busbooking.domain.model.Booking;
+import com.example.busbooking.domain.model.PageQuery;
+import com.example.busbooking.domain.model.PageResult;
 import com.example.busbooking.domain.model.Trip;
 import com.example.busbooking.domain.model.VehicleSummary;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -40,17 +46,17 @@ class BookingServiceTest {
     @Mock
     private TripRepository tripRepository;
 
-    @InjectMocks
     private BookingService bookingService;
 
+    @BeforeEach
+    void setUp() {
+        bookingService = new BookingService(bookingRepository, tripRepository);
+    }
+
     @Test
-    void create_whenValid_shouldSaveConfirmedBookingAndDecreaseSeats() {
-        Trip trip = mock(Trip.class);
-        when(tripRepository.findByIdForUpdate(TRIP_ID)).thenReturn(Optional.of(trip));
-        when(trip.getStatus()).thenReturn(TripStatus.SCHEDULED);
-        when(trip.getAvailableSeats()).thenReturn(5);
-        when(trip.getPrice()).thenReturn(new BigDecimal("150000"));
-        when(tripRepository.updateAvailableSeats(TRIP_ID, -2)).thenReturn(true);
+    void create_whenValid_shouldAtomicallyDeductSeatsAndSaveConfirmedBooking() {
+        when(tripRepository.deductSeatsIfScheduled(TRIP_ID, 2))
+                .thenReturn(Optional.of(new BigDecimal("150000")));
 
         Booking savedBooking = mock(Booking.class);
         when(bookingRepository.save(any(Booking.class))).thenReturn(savedBooking);
@@ -67,9 +73,11 @@ class BookingServiceTest {
         assertEquals(new BigDecimal("150000"), newBooking.getUnitPrice());
         assertEquals(new BigDecimal("300000"), newBooking.getTotalAmount());
         assertEquals(BookingStatus.CONFIRMED, newBooking.getStatus());
+        assertNull(newBooking.getIdempotencyKey());
         assertNotNull(newBooking.getBookingCode());
         assertTrue(newBooking.getBookingCode().startsWith("BK-"));
-        verify(tripRepository).updateAvailableSeats(TRIP_ID, -2);
+        verify(tripRepository).deductSeatsIfScheduled(TRIP_ID, 2);
+        verify(tripRepository, never()).findByIdForUpdate(anyLong());
     }
 
     @Test
@@ -82,8 +90,68 @@ class BookingServiceTest {
     }
 
     @Test
+    void create_whenBlankOrOverlongIdempotencyKey_shouldRejectWithoutAccessingDatabase() {
+        assertThrows(BusinessException.class,
+                () -> bookingService.create(USER_ID, TRIP_ID, "A", "0901234567", 1, "   "));
+        assertThrows(BusinessException.class,
+                () -> bookingService.create(USER_ID, TRIP_ID, "A", "0901234567", 1, "k".repeat(129)));
+        verifyNoInteractions(tripRepository, bookingRepository);
+    }
+
+    @Test
+    void create_whenIdempotencyKeyAlreadyExistsWithMatchingPayload_shouldReplayWithoutTouchingSeats() {
+        Booking existing = new Booking(BOOKING_ID, "BK-EXISTING", USER_ID, TRIP_ID,
+                "Nguyen Van A", "0901234567", 2, new BigDecimal("150000"), new BigDecimal("300000"),
+                BookingStatus.CONFIRMED, LocalDateTime.now(), "idem-key-1");
+        when(bookingRepository.findByUserIdAndIdempotencyKey(USER_ID, "idem-key-1"))
+                .thenReturn(Optional.of(existing));
+
+        BookingCreationResult result = bookingService.create(
+                USER_ID, TRIP_ID, "Nguyen Van A", "0901234567", 2, "  idem-key-1  ");
+
+        assertTrue(result.replayed());
+        assertSame(existing, result.booking());
+        verifyNoInteractions(tripRepository);
+        verify(bookingRepository, never()).save(any());
+    }
+
+    @Test
+    void create_whenIdempotencyKeyReusedWithDifferentPayload_shouldThrowConflict() {
+        Booking existing = new Booking(BOOKING_ID, "BK-EXISTING", USER_ID, TRIP_ID,
+                "Nguyen Van A", "0901234567", 2, new BigDecimal("150000"), new BigDecimal("300000"),
+                BookingStatus.CONFIRMED, LocalDateTime.now(), "idem-key-1");
+        when(bookingRepository.findByUserIdAndIdempotencyKey(USER_ID, "idem-key-1"))
+                .thenReturn(Optional.of(existing));
+
+        assertThrows(IdempotencyConflictException.class, () -> bookingService.create(
+                USER_ID, TRIP_ID, "Nguyen Van A", "0901234567", 3, "idem-key-1"));
+        verifyNoInteractions(tripRepository);
+    }
+
+    @Test
+    void create_whenConcurrentDuplicateIdempotencyKeyOccurs_shouldReplayCommittedBooking() {
+        Booking committed = new Booking(BOOKING_ID, "BK-COMMITTED", USER_ID, TRIP_ID,
+                "Nguyen Van A", "0901234567", 1, new BigDecimal("150000"), new BigDecimal("150000"),
+                BookingStatus.CONFIRMED, LocalDateTime.now(), "race-key");
+        when(bookingRepository.findByUserIdAndIdempotencyKey(USER_ID, "race-key"))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(committed));
+        when(tripRepository.deductSeatsIfScheduled(TRIP_ID, 1))
+                .thenReturn(Optional.of(new BigDecimal("150000")));
+        when(bookingRepository.save(any(Booking.class)))
+                .thenThrow(new DuplicateIdempotencyKeyException("race-key"));
+
+        BookingCreationResult result = bookingService.create(
+                USER_ID, TRIP_ID, "Nguyen Van A", "0901234567", 1, "race-key");
+
+        assertTrue(result.replayed());
+        assertSame(committed, result.booking());
+    }
+
+    @Test
     void create_whenTripDoesNotExist_shouldThrowNotFound() {
-        when(tripRepository.findByIdForUpdate(TRIP_ID)).thenReturn(Optional.empty());
+        when(tripRepository.deductSeatsIfScheduled(TRIP_ID, 1)).thenReturn(Optional.empty());
+        when(tripRepository.findScalarById(TRIP_ID)).thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class,
                 () -> bookingService.create(USER_ID, TRIP_ID, "A", "0901234567", 1));
@@ -93,35 +161,21 @@ class BookingServiceTest {
     @Test
     void create_whenTripIsNotScheduled_shouldReject() {
         Trip trip = mock(Trip.class);
-        when(tripRepository.findByIdForUpdate(TRIP_ID)).thenReturn(Optional.of(trip));
+        when(tripRepository.deductSeatsIfScheduled(TRIP_ID, 1)).thenReturn(Optional.empty());
+        when(tripRepository.findScalarById(TRIP_ID)).thenReturn(Optional.of(trip));
         when(trip.getStatus()).thenReturn(TripStatus.CANCELLED);
 
         assertThrows(BusinessException.class,
                 () -> bookingService.create(USER_ID, TRIP_ID, "A", "0901234567", 1));
-        verify(tripRepository, never()).updateAvailableSeats(anyLong(), anyInt());
         verifyNoInteractions(bookingRepository);
     }
 
     @Test
     void create_whenNotEnoughSeats_shouldReject() {
         Trip trip = mock(Trip.class);
-        when(tripRepository.findByIdForUpdate(TRIP_ID)).thenReturn(Optional.of(trip));
+        when(tripRepository.deductSeatsIfScheduled(TRIP_ID, 2)).thenReturn(Optional.empty());
+        when(tripRepository.findScalarById(TRIP_ID)).thenReturn(Optional.of(trip));
         when(trip.getStatus()).thenReturn(TripStatus.SCHEDULED);
-        when(trip.getAvailableSeats()).thenReturn(1);
-
-        assertThrows(InsufficientSeatsException.class,
-                () -> bookingService.create(USER_ID, TRIP_ID, "A", "0901234567", 2));
-        verify(tripRepository, never()).updateAvailableSeats(anyLong(), anyInt());
-        verifyNoInteractions(bookingRepository);
-    }
-
-    @Test
-    void create_whenSeatUpdateFails_shouldRejectWithoutSaving() {
-        Trip trip = mock(Trip.class);
-        when(tripRepository.findByIdForUpdate(TRIP_ID)).thenReturn(Optional.of(trip));
-        when(trip.getStatus()).thenReturn(TripStatus.SCHEDULED);
-        when(trip.getAvailableSeats()).thenReturn(3);
-        when(tripRepository.updateAvailableSeats(TRIP_ID, -2)).thenReturn(false);
 
         assertThrows(InsufficientSeatsException.class,
                 () -> bookingService.create(USER_ID, TRIP_ID, "A", "0901234567", 2));
@@ -156,12 +210,13 @@ class BookingServiceTest {
     }
 
     @Test
-    void history_shouldReturnUserBookings() {
-        List<Booking> bookings = List.of(mock(Booking.class), mock(Booking.class));
-        when(bookingRepository.findByUserId(USER_ID)).thenReturn(bookings);
+    void history_shouldReturnPagedUserBookings() {
+        PageQuery pageQuery = new PageQuery(0, 20);
+        PageResult<Booking> expected = PageResult.of(List.of(mock(Booking.class), mock(Booking.class)), pageQuery, 2L);
+        when(bookingRepository.findByUserId(USER_ID, pageQuery)).thenReturn(expected);
 
-        assertSame(bookings, bookingService.history(USER_ID));
-        verify(bookingRepository).findByUserId(USER_ID);
+        assertSame(expected, bookingService.history(USER_ID, pageQuery));
+        verify(bookingRepository).findByUserId(USER_ID, pageQuery);
     }
 
     @Test
@@ -174,8 +229,7 @@ class BookingServiceTest {
         when(booking.getTripId()).thenReturn(TRIP_ID);
         when(booking.getQuantity()).thenReturn(2);
         when(tripRepository.findByIdForUpdate(TRIP_ID)).thenReturn(Optional.of(trip));
-        when(trip.getAvailableSeats()).thenReturn(3);
-        when(trip.getVehicle()).thenReturn(new VehicleSummary("SLEEPER", 10, "Operator"));
+        when(trip.getVehicle()).thenReturn(null);
         when(tripRepository.updateAvailableSeats(TRIP_ID, 2)).thenReturn(true);
         Booking cancelledBooking = mock(Booking.class);
         when(bookingRepository.updateStatus(BOOKING_ID, BookingStatus.CANCELLED))
@@ -223,8 +277,7 @@ class BookingServiceTest {
         when(booking.getTripId()).thenReturn(TRIP_ID);
         when(booking.getQuantity()).thenReturn(2);
         when(tripRepository.findByIdForUpdate(TRIP_ID)).thenReturn(Optional.of(trip));
-        when(trip.getAvailableSeats()).thenReturn(3);
-        when(trip.getVehicle()).thenReturn(new VehicleSummary("SLEEPER", 10, "Operator"));
+        when(trip.getVehicle()).thenReturn(null);
         when(tripRepository.updateAvailableSeats(TRIP_ID, 2)).thenReturn(false);
 
         assertThrows(BusinessException.class,

@@ -1,21 +1,24 @@
 package com.example.busbooking.business.service;
 
-import com.example.busbooking.business.port.repository.TripRepository;
-import com.example.busbooking.business.port.repository.RouteRepository;
-import com.example.busbooking.business.port.repository.VehicleRepository;
-import com.example.busbooking.business.port.repository.BookingRepository;
 import com.example.busbooking.business.command.SaveTripCommand;
-import com.example.busbooking.domain.enums.*;
-import com.example.busbooking.domain.model.Vehicle;
+import com.example.busbooking.business.port.repository.BookingRepository;
+import com.example.busbooking.business.port.repository.RouteRepository;
+import com.example.busbooking.business.port.repository.TripRepository;
+import com.example.busbooking.business.port.repository.VehicleRepository;
+import com.example.busbooking.domain.enums.RouteStatus;
+import com.example.busbooking.domain.enums.TripStatus;
+import com.example.busbooking.domain.enums.VehicleStatus;
 import com.example.busbooking.domain.exception.BusinessException;
-import com.example.busbooking.domain.exception.TripConflictException;
 import com.example.busbooking.domain.exception.ResourceNotFoundException;
+import com.example.busbooking.domain.exception.TripConflictException;
+import com.example.busbooking.domain.model.PageQuery;
+import com.example.busbooking.domain.model.PageResult;
 import com.example.busbooking.domain.model.Trip;
+import com.example.busbooking.domain.model.Vehicle;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
-import java.util.List;
 
 @Service
 public class TripService {
@@ -34,8 +37,9 @@ public class TripService {
     }
 
     @Transactional(readOnly = true)
-    public List<Trip> listForAdmin(Long routeId, TripStatus status, LocalDate departureDate) {
-        return tripRepository.findForAdmin(routeId, status, departureDate);
+    public PageResult<Trip> listForAdmin(Long routeId, TripStatus status, LocalDate departureDate, PageQuery pageQuery) {
+        return tripRepository.findForAdmin(routeId, status, departureDate,
+                pageQuery == null ? PageQuery.firstPage() : pageQuery);
     }
 
     @Transactional
@@ -111,18 +115,21 @@ public class TripService {
         return vehicle;
     }
 
-    public List<Trip> searchTrips(
+    @Transactional(readOnly = true)
+    public PageResult<Trip> searchTrips(
             Long originId,
             Long destinationId,
-            LocalDate departureDate) {
-
+            LocalDate departureDate,
+            PageQuery pageQuery) {
         return tripRepository.search(
                 originId,
                 destinationId,
-                departureDate
+                departureDate,
+                pageQuery == null ? PageQuery.firstPage() : pageQuery
         );
     }
 
+    @Transactional(readOnly = true)
     public Trip getTripById(Long tripId) {
         return tripRepository.findById(tripId)
                 .orElseThrow(() ->

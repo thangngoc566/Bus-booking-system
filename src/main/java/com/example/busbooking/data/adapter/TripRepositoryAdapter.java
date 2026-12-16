@@ -4,11 +4,15 @@ import com.example.busbooking.business.port.repository.TripRepository;
 import com.example.busbooking.data.entity.TripEntity;
 import com.example.busbooking.data.mapper.TripPersistenceMapper;
 import com.example.busbooking.data.repository.SpringDataTripRepository;
+import com.example.busbooking.data.repository.TripSpecifications;
 import com.example.busbooking.domain.enums.TripStatus;
 import com.example.busbooking.domain.model.PageQuery;
 import com.example.busbooking.domain.model.PageResult;
 import com.example.busbooking.domain.model.Trip;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -20,6 +24,11 @@ import java.util.Optional;
 
 @Component
 public class TripRepositoryAdapter implements TripRepository {
+
+    private static final Sort TRIP_ORDER = Sort.by(
+            Sort.Order.asc("departureTime"),
+            Sort.Order.asc("id")
+    );
 
     @jakarta.persistence.PersistenceContext
     private jakarta.persistence.EntityManager entityManager;
@@ -51,9 +60,11 @@ public class TripRepositoryAdapter implements TripRepository {
             LocalDate departureDate,
             PageQuery pageQuery) {
         Objects.requireNonNull(pageQuery, "pageQuery must not be null");
-        // Stage 1 contract implementation; Stage 2 replaces backing query with JPA Specification + SQL LIMIT/OFFSET.
-        List<Trip> all = findForAdmin(routeId, status, departureDate);
-        return slice(all, pageQuery);
+        Page<TripEntity> page = springDataTripRepository.findAll(
+                TripSpecifications.adminFilter(routeId, status, departureDate),
+                PageRequest.of(pageQuery.page(), pageQuery.size(), TRIP_ORDER)
+        );
+        return toPageResult(page, pageQuery);
     }
 
     @Override
@@ -63,20 +74,11 @@ public class TripRepositoryAdapter implements TripRepository {
             LocalDate departureDate,
             PageQuery pageQuery) {
         Objects.requireNonNull(pageQuery, "pageQuery must not be null");
-        // Stage 1 contract implementation; Stage 2 replaces backing query with JPA Specification + SQL LIMIT/OFFSET.
-        List<Trip> all = search(originId, destinationId, departureDate);
-        return slice(all, pageQuery);
-    }
-
-    @Override
-    @Deprecated(since = "phase2-stage1")
-    public List<Trip> findForAdmin(Long routeId, TripStatus status,
-                                   LocalDate departureDate) {
-        return springDataTripRepository.findForAdmin(routeId, status,
-                departureDate == null ? null : departureDate.atStartOfDay(),
-                departureDate == null ? null : departureDate.plusDays(1).atStartOfDay(),
-                routeId == null, status == null, departureDate == null).stream()
-                .map(tripPersistenceMapper::toDomain).toList();
+        Page<TripEntity> page = springDataTripRepository.findAll(
+                TripSpecifications.publicSearch(originId, destinationId, departureDate),
+                PageRequest.of(pageQuery.page(), pageQuery.size(), TRIP_ORDER)
+        );
+        return toPageResult(page, pageQuery);
     }
 
     @Override
@@ -93,35 +95,21 @@ public class TripRepositoryAdapter implements TripRepository {
     }
 
     @Override
-    @Deprecated(since = "phase2-stage1")
-    public List<Trip> search(
-            Long originId,
-            Long destinationId,
-            LocalDate departureDate) {
-
-        List<TripEntity> entities =
-                springDataTripRepository.search(
-                        originId,
-                        destinationId,
-                        departureDate == null ? null : departureDate.atStartOfDay(),
-                        departureDate == null ? null : departureDate.plusDays(1).atStartOfDay()
-                );
-
-        return entities.stream()
-                .map(tripPersistenceMapper::toDomain)
-                .toList();
-    }
-
-    @Override
     public Optional<Trip> findById(Long tripId) {
         return springDataTripRepository.findDetailedById(tripId)
                 .map(tripPersistenceMapper::toDomain);
     }
 
     @Override
+    public Optional<Trip> findScalarById(Long tripId) {
+        return springDataTripRepository.findById(tripId)
+                .map(tripPersistenceMapper::toDomainWithoutSummaries);
+    }
+
+    @Override
     public Optional<Trip> findByIdForUpdate(Long tripId) {
         return springDataTripRepository.findByIdForUpdate(tripId)
-                .map(tripPersistenceMapper::toDomain);
+                .map(tripPersistenceMapper::toDomainWithoutSummaries);
     }
 
     @Override
@@ -154,14 +142,10 @@ public class TripRepositoryAdapter implements TripRepository {
         return prices.stream().findFirst();
     }
 
-    private static <T> PageResult<T> slice(List<T> all, PageQuery pageQuery) {
-        long total = all.size();
-        long start = pageQuery.offset();
-        if (start >= total) {
-            return PageResult.of(List.of(), pageQuery, total);
-        }
-        int fromIndex = Math.toIntExact(start);
-        int toIndex = (int) Math.min(total, start + pageQuery.size());
-        return PageResult.of(all.subList(fromIndex, toIndex), pageQuery, total);
+    private PageResult<Trip> toPageResult(Page<TripEntity> page, PageQuery pageQuery) {
+        List<Trip> items = page.getContent().stream()
+                .map(tripPersistenceMapper::toDomain)
+                .toList();
+        return PageResult.of(items, pageQuery, page.getTotalElements());
     }
 }

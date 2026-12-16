@@ -1,9 +1,10 @@
-
 package com.example.busbooking.business;
 
 import com.example.busbooking.business.port.repository.TripRepository;
 import com.example.busbooking.business.service.TripService;
 import com.example.busbooking.domain.exception.ResourceNotFoundException;
+import com.example.busbooking.domain.model.PageQuery;
+import com.example.busbooking.domain.model.PageResult;
 import com.example.busbooking.domain.model.Trip;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -28,48 +29,52 @@ class TripServiceTest {
     private TripService tripService;
 
     @Test
-    void searchTrips_whenTripsExist_shouldReturnMatchingTrips() {
+    void searchTrips_whenTripsExist_shouldReturnMatchingPage() {
         Long originId = 1L;
         Long destinationId = 2L;
         LocalDate departureDate = LocalDate.of(2026, 10, 25);
+        PageQuery pageQuery = new PageQuery(0, 20);
         Trip trip = mock(Trip.class);
-        List<Trip> expectedTrips = List.of(trip);
+        PageResult<Trip> expectedPage = PageResult.of(List.of(trip), pageQuery, 1L);
 
-        when(tripRepository.search(originId, destinationId, departureDate))
-                .thenReturn(expectedTrips);
+        when(tripRepository.search(originId, destinationId, departureDate, pageQuery))
+                .thenReturn(expectedPage);
 
-        List<Trip> actualTrips = tripService.searchTrips(
-                originId, destinationId, departureDate
+        PageResult<Trip> actualPage = tripService.searchTrips(
+                originId, destinationId, departureDate, pageQuery
         );
 
-        assertEquals(expectedTrips, actualTrips);
-        verify(tripRepository).search(originId, destinationId, departureDate);
+        assertEquals(expectedPage, actualPage);
+        verify(tripRepository).search(originId, destinationId, departureDate, pageQuery);
     }
 
     @Test
-    void searchTrips_whenNoTripsExist_shouldReturnEmptyList() {
+    void searchTrips_whenNoTripsExist_shouldReturnEmptyPage() {
         Long originId = 1L;
         Long destinationId = 2L;
         LocalDate departureDate = LocalDate.of(2026, 10, 25);
+        PageQuery pageQuery = new PageQuery(0, 20);
 
-        when(tripRepository.search(originId, destinationId, departureDate))
-                .thenReturn(List.of());
+        when(tripRepository.search(originId, destinationId, departureDate, pageQuery))
+                .thenReturn(PageResult.empty(pageQuery));
 
-        List<Trip> result = tripService.searchTrips(
-                originId, destinationId, departureDate
+        PageResult<Trip> result = tripService.searchTrips(
+                originId, destinationId, departureDate, pageQuery
         );
 
-        assertTrue(result.isEmpty());
-        verify(tripRepository).search(originId, destinationId, departureDate);
+        assertTrue(result.items().isEmpty());
+        assertEquals(0L, result.totalElements());
+        verify(tripRepository).search(originId, destinationId, departureDate, pageQuery);
     }
 
     @Test
-    void searchTrips_whenAllFiltersAreNull_shouldDelegateNullsWithoutChangingThem() {
-        when(tripRepository.search(null, null, null)).thenReturn(List.of());
+    void searchTrips_whenAllFiltersAndPageAreNull_shouldDelegateNullFiltersWithFirstPage() {
+        PageQuery defaultPage = PageQuery.firstPage();
+        when(tripRepository.search(null, null, null, defaultPage)).thenReturn(PageResult.empty(defaultPage));
 
-        assertTrue(tripService.searchTrips(null, null, null).isEmpty());
+        assertTrue(tripService.searchTrips(null, null, null, null).items().isEmpty());
 
-        verify(tripRepository).search(null, null, null);
+        verify(tripRepository).search(null, null, null, defaultPage);
         verifyNoMoreInteractions(tripRepository);
     }
 

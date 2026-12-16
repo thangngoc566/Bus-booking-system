@@ -17,11 +17,20 @@ public class Booking {
     private final BigDecimal totalAmount;
     private final BookingStatus status;
     private final LocalDateTime bookedAt;
+    private final String idempotencyKey;
 
     public Booking(Long id, String bookingCode, Long userId, Long tripId,
                    String passengerName, String passengerPhone, int quantity,
                    BigDecimal unitPrice, BigDecimal totalAmount,
                    BookingStatus status, LocalDateTime bookedAt) {
+        this(id, bookingCode, userId, tripId, passengerName, passengerPhone, quantity,
+                unitPrice, totalAmount, status, bookedAt, null);
+    }
+
+    public Booking(Long id, String bookingCode, Long userId, Long tripId,
+                   String passengerName, String passengerPhone, int quantity,
+                   BigDecimal unitPrice, BigDecimal totalAmount,
+                   BookingStatus status, LocalDateTime bookedAt, String idempotencyKey) {
         this.id = id;
         this.bookingCode = bookingCode;
         this.userId = userId;
@@ -33,6 +42,7 @@ public class Booking {
         this.totalAmount = totalAmount;
         this.status = status;
         this.bookedAt = bookedAt;
+        this.idempotencyKey = idempotencyKey;
     }
 
     public Long getId() { return id; }
@@ -46,4 +56,5 @@ public class Booking {
     public BigDecimal getTotalAmount() { return totalAmount; }
     public BookingStatus getStatus() { return status; }
     public LocalDateTime getBookedAt() { return bookedAt; }
+    public String getIdempotencyKey() { return idempotencyKey; }
 }

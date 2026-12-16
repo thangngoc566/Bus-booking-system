@@ -1,89 +1,26 @@
-
 package com.example.busbooking.data.repository;
 
 import com.example.busbooking.data.entity.TripEntity;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-import java.time.LocalDateTime;
-import java.util.List;
 import java.util.Optional;
 
 public interface SpringDataTripRepository
-        extends JpaRepository<TripEntity, Long> {
+        extends JpaRepository<TripEntity, Long>, JpaSpecificationExecutor<TripEntity> {
 
-    @Query("""
-        SELECT t FROM TripEntity t
-        JOIN FETCH t.route r
-        JOIN FETCH r.origin
-        JOIN FETCH r.destination
-        JOIN FETCH t.vehicle v
-        JOIN FETCH v.operator
-        WHERE (:skipRoute = true OR t.routeId = :routeId)
-          AND (:skipStatus = true OR t.status = :status)
-          AND (:skipDate = true OR (t.departureTime >= :start AND t.departureTime < :end))
-        ORDER BY t.departureTime ASC, t.id ASC
-        """)
-    List<TripEntity> findForAdmin(Long routeId, com.example.busbooking.domain.enums.TripStatus status,
-                                  LocalDateTime start, LocalDateTime end,
-                                  boolean skipRoute, boolean skipStatus, boolean skipDate);
-
-    // Giữ nguyên API mà RepositoryAdapter đang sử dụng
-    default List<TripEntity> search(
-            Long originId,
-            Long destinationId,
-            LocalDateTime departureDate,
-            LocalDateTime departureDateEnd
-    ) {
-        if ((departureDate == null) != (departureDateEnd == null)) {
-            throw new IllegalArgumentException(
-                    "Departure date range must have both bounds"
-            );
-        }
-
-        return searchFiltered(
-                originId,
-                destinationId,
-                departureDate,
-                departureDateEnd,
-                originId == null,
-                destinationId == null,
-                departureDate == null
-        );
-    }
-
-    @Query("""
-        SELECT t
-        FROM TripEntity t
-        JOIN FETCH t.route r
-        JOIN FETCH r.origin
-        JOIN FETCH r.destination
-        JOIN FETCH t.vehicle v
-        JOIN FETCH v.operator
-        WHERE (:skipOrigin = true OR r.origin.id = :originId)
-          AND (:skipDestination = true OR r.destination.id = :destinationId)
-          AND (
-              :skipDate = true
-              OR (
-                  t.departureTime >= :departureDate
-                  AND t.departureTime < :departureDateEnd
-              )
-          )
-        ORDER BY t.departureTime ASC
-        """)
-    List<TripEntity> searchFiltered(
-            @Param("originId") Long originId,
-            @Param("destinationId") Long destinationId,
-            @Param("departureDate") LocalDateTime departureDate,
-            @Param("departureDateEnd") LocalDateTime departureDateEnd,
-            @Param("skipOrigin") boolean skipOrigin,
-            @Param("skipDestination") boolean skipDestination,
-            @Param("skipDate") boolean skipDate
-    );
+    @Override
+    @EntityGraph(attributePaths = {"route", "route.origin", "route.destination", "vehicle", "vehicle.operator"})
+    Page<TripEntity> findAll(Specification<TripEntity> spec, Pageable pageable);
 
     @Query("""
         SELECT t
@@ -95,21 +32,17 @@ public interface SpringDataTripRepository
         JOIN FETCH v.operator
         WHERE t.id = :tripId
         """)
-    Optional<TripEntity> findDetailedById(
-            @Param("tripId") Long tripId
-    );
+    Optional<TripEntity> findDetailedById(@Param("tripId") Long tripId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    // Lock the root row before loading associations. A joined locking query can lose the row
-    // during PostgreSQL's recheck if a concurrent update changes its vehicle foreign key.
+    // Lock the root row without joining associations; TripRepositoryAdapter maps scalar fields
+    // only so zero lazy-load SELECTs run while the row lock is held.
     @Query("""
         SELECT t
         FROM TripEntity t
         WHERE t.id = :tripId
         """)
-    Optional<TripEntity> findByIdForUpdate(
-            @Param("tripId") Long tripId
-    );
+    Optional<TripEntity> findByIdForUpdate(@Param("tripId") Long tripId);
 
     @Modifying
     @Query("""
@@ -117,6 +50,9 @@ public interface SpringDataTripRepository
         SET t.availableSeats = t.availableSeats + :seatDelta
         WHERE t.id = :tripId
           AND t.availableSeats + :seatDelta >= 0
+          AND t.availableSeats + :seatDelta <= (
+              SELECT v.seatCapacity FROM VehicleEntity v WHERE v.id = t.vehicleId
+          )
         """)
     int updateAvailableSeats(
             @Param("tripId") Long tripId,

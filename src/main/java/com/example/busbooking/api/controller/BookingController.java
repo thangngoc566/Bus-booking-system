@@ -1,21 +1,25 @@
 package com.example.busbooking.api.controller;
 
 import com.example.busbooking.api.dto.booking.*;
+import com.example.busbooking.api.dto.common.PageResponse;
 import com.example.busbooking.api.mapper.BookingDtoMapper;
+import com.example.busbooking.business.result.BookingCreationResult;
 import com.example.busbooking.business.service.BookingService;
 import com.example.busbooking.domain.exception.ForbiddenOperationException;
+import com.example.busbooking.domain.model.PageQuery;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
-
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-import java.util.List;
 
 @RestController
 @RequestMapping("/api")
 @SecurityRequirement(name = "bearerAuth")
 public class BookingController {
+    public static final String IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
+    public static final String IDEMPOTENCY_REPLAYED_HEADER = "Idempotency-Replayed";
+
     private final BookingService bookingService;
     private final BookingDtoMapper mapper;
 
@@ -25,11 +29,24 @@ public class BookingController {
     }
 
     @PostMapping("/bookings")
-    public ResponseEntity<BookingResponse> create(@Valid @RequestBody BookingRequest request,
-                                                   Authentication authentication) {
+    public ResponseEntity<BookingResponse> create(
+            @Valid @RequestBody BookingRequest request,
+            @RequestHeader(value = IDEMPOTENCY_KEY_HEADER, required = false) String idempotencyKey,
+            Authentication authentication) {
         Long userId = userId(authentication);
-        return ResponseEntity.status(201).body(mapper.toResponse(bookingService.create(
-                userId, request.tripId(), request.passengerName(), request.passengerPhone(), request.quantity())));
+        BookingCreationResult result = bookingService.create(
+                userId,
+                request.tripId(),
+                request.passengerName(),
+                request.passengerPhone(),
+                request.quantity(),
+                idempotencyKey
+        );
+        ResponseEntity.BodyBuilder builder = ResponseEntity.status(201);
+        if (result.replayed()) {
+            builder.header(IDEMPOTENCY_REPLAYED_HEADER, "true");
+        }
+        return builder.body(mapper.toResponse(result.booking()));
     }
 
     @GetMapping("/bookings/{bookingId}")
@@ -45,9 +62,15 @@ public class BookingController {
     }
 
     @GetMapping("/users/me/bookings")
-    public List<BookingHistoryResponse> history(Authentication authentication) {
-        return bookingService.history(userId(authentication)).stream()
-                .map(mapper::toHistoryResponse).toList();
+    public PageResponse<BookingHistoryResponse> history(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size,
+            Authentication authentication) {
+        PageQuery pageQuery = PageQuery.of(page, size);
+        return PageResponse.from(
+                bookingService.history(userId(authentication), pageQuery),
+                mapper::toHistoryResponse
+        );
     }
 
     private Long userId(Authentication authentication) {

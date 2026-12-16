@@ -1,9 +1,11 @@
 package com.example.busbooking.integration;
 
 import com.example.busbooking.api.dto.booking.BookingResponse;
+import com.example.busbooking.api.dto.common.PageResponse;
 import com.example.busbooking.api.dto.trip.TripResponse;
 import com.example.busbooking.business.service.BookingService;
 import com.example.busbooking.security.JwtService;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -97,18 +99,23 @@ class TripBookingIntegrationTest {
                         .param("destinationId", destinationId.toString())
                         .param("departureDate", "2026-10-25"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(2))
-                .andExpect(jsonPath("$[0].departureTime").value("2026-10-25T08:00:00"))
-                .andExpect(jsonPath("$[1].departureTime").value("2026-10-25T23:59:00"))
-                .andExpect(jsonPath("$[0].route.origin").value(org.hamcrest.Matchers.startsWith("Origin " + fixture)))
-                .andExpect(jsonPath("$[0].route.destination").value(org.hamcrest.Matchers.startsWith("Destination " + fixture)))
-                .andExpect(jsonPath("$[0].vehicle.vehicleType").value("SLEEPER"))
-                .andExpect(jsonPath("$[0].vehicle.operatorName").value(org.hamcrest.Matchers.startsWith("Operator " + fixture)))
+                .andExpect(jsonPath("$.items.length()").value(2))
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(20))
+                .andExpect(jsonPath("$.items[0].departureTime").value("2026-10-25T08:00:00"))
+                .andExpect(jsonPath("$.items[1].departureTime").value("2026-10-25T23:59:00"))
+                .andExpect(jsonPath("$.items[0].route.origin").value(org.hamcrest.Matchers.startsWith("Origin " + fixture)))
+                .andExpect(jsonPath("$.items[0].route.destination").value(org.hamcrest.Matchers.startsWith("Destination " + fixture)))
+                .andExpect(jsonPath("$.items[0].vehicle.vehicleType").value("SLEEPER"))
+                .andExpect(jsonPath("$.items[0].vehicle.operatorName").value(org.hamcrest.Matchers.startsWith("Operator " + fixture)))
                 .andReturn();
 
-        TripResponse[] trips = json.readValue(result.getResponse().getContentAsString(), TripResponse[].class);
-        assertThat(trips[0].routeId()).isEqualTo(routeId);
-        assertThat(trips[0].vehicleId()).isEqualTo(vehicleId);
+        PageResponse<TripResponse> page = json.readValue(
+                result.getResponse().getContentAsString(),
+                new TypeReference<PageResponse<TripResponse>>() {});
+        assertThat(page.items().get(0).routeId()).isEqualTo(routeId);
+        assertThat(page.items().get(0).vehicleId()).isEqualTo(vehicleId);
     }
 
     @Test
@@ -121,7 +128,8 @@ class TripBookingIntegrationTest {
                 .andExpect(status().isBadRequest());
         mvc.perform(get("/api/trips").param("originId", "999999999"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(0));
+                .andExpect(jsonPath("$.items.length()").value(0))
+                .andExpect(jsonPath("$.totalElements").value(0));
         mvc.perform(get("/api/trips/" + (tripId + 999999)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error").value("NOT_FOUND"));
@@ -155,7 +163,9 @@ class TripBookingIntegrationTest {
         mvc.perform(get("/api/bookings/" + booking.id()).header("Authorization", "Bearer " + jwt.issue(adminId).value()))
                 .andExpect(status().isOk());
         mvc.perform(get("/api/users/me/bookings").header("Authorization", "Bearer " + token))
-                .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(booking.id()));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].id").value(booking.id()))
+                .andExpect(jsonPath("$.totalElements").value(1));
         mvc.perform(delete("/api/bookings/" + booking.id()).header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
         assertThat(jdbc.queryForObject("SELECT available_seats FROM trips WHERE id = ?", Integer.class, tripId)).isEqualTo(4);

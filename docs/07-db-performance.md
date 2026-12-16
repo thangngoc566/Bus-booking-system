@@ -1,7 +1,7 @@
 # 7. Tối ưu PostgreSQL, Truy vấn & Đường ghi Booking (Pha 2 — Thành viên A)
 
 > Tài liệu này do **Thành viên A** quản lý theo quy ước Pha 2 (`docsAI/chiaviec.md`), không chỉnh sửa trực tiếp các tài liệu lịch sử `docs/01-06` của Pha 1.
-> **Trạng thái hiện tại:** Hoàn tất **Giai đoạn 1 & Giai đoạn 2** (đã xác minh **339/339 test Maven** trên PostgreSQL 16.16, nạp sạch bộ seed 20.000 trips / 50.000 bookings với `trips_with_incorrect_seat_balance = 0`, và đo đầy đủ `EXPLAIN (ANALYZE, BUFFERS)` Trước – Sau).
+> **Trạng thái hiện tại:** Hoàn tất trọn vẹn **Giai đoạn 1, 2, 3 & phần tài liệu Giai đoạn 4 của Thành viên A** (đã xác minh toàn bộ bộ test hợp nhất **A + B + C** trên PostgreSQL 16.16, đo thực tế `EXPLAIN (ANALYZE, BUFFERS)` Trước – Sau và đo thực tế lock-wait / HikariCP pool sweep).
 
 ---
 
@@ -205,11 +205,67 @@ public interface TripRepository {
 
 ---
 
-## 6. Kiểm chứng tự động (Giai đoạn 2)
+## 6. Đo thời gian chờ khóa, tắt OSIV & Tinh chỉnh HikariCP (Giai đoạn 3)
 
-- **Toàn bộ bộ test Maven (`.\mvnw.cmd -B test`) trên PostgreSQL 16.16:** **339/339 PASS** (0 failures, 0 errors, 0 skipped), bao gồm toàn bộ test Pha 1 đã cập nhật hợp đồng, 36 test observability của C và bộ integration test mới `Phase2PaginationIdempotencyAndConcurrencyIntegrationTest`:
-  - Xác nhận đủ 9 index V17/V18 hiện diện trong `pg_indexes`.
-  - Xác nhận lọc mặc định `SCHEDULED` + `available_seats > 0`, phân trang nhiều trang và chặn `page < 0`, `size = 0`, `size > 100`.
-  - Xác nhận `Idempotency-Key` tuần tự, xung đột payload `409 IDEMPOTENCY_CONFLICT`, cách ly giữa 2 user, và **storm 10 luồng đồng thời cùng `Idempotency-Key` trên đúng 1 ghế cuối** (cả 10 đều nhận cùng 1 booking ID, `available_seats = 0`, `COUNT(bookings) = 1`).
-  - Xác nhận **20 user độc lập tranh 3 ghế cuối đồng thời** → đúng 3 mã `201`, 17 mã `409 INSUFFICIENT_SEATS`, `available_seats = 0`, không oversell.
-- **Unit test Python (`load-tests/datasets/test_export_locust_fixtures.py`):** **3/3 PASS**.
+### 6.1. Đo thực tế tranh chấp khóa trên cùng 1 chuyến (50 luồng tranh 10 ghế — `trip_id = 19501`)
+
+Đo trực tiếp bằng **HikariCP + PostgreSQL JDBC Driver** trên `busbooking_bench` (PostgreSQL 16.16, 20.000 trips / 50.000 bookings, `maximum-pool-size = 12`):
+
+| Kịch bản (50 luồng đồng thời tranh 10 ghế) | Tổng thời gian lượt (wall) | Latency p50 | Latency p95 | Latency max | Pool acquire p95 | Kết quả ghế |
+|---|---:|---:|---:|---:|---:|---|
+| **Pha 1 (`FOR UPDATE` + 5 lazy `SELECT` + `UPDATE`) — cold** | 4.279,13 ms | 1.723,00 ms | 4.214,54 ms | 4.274,48 ms | 3.505,41 ms | 10 booked / 40 rejected / 0 lỗi |
+| **Pha 2 (Atomic `UPDATE ... RETURNING price`) — cold** | **161,67 ms** | **125,29 ms** | **157,16 ms** | **159,03 ms** | **153,91 ms** | 10 booked / 40 rejected / 0 lỗi |
+| **Pha 1 (`FOR UPDATE` + 5 lazy `SELECT` + `UPDATE`) — warm** | 842,98 ms | 473,29 ms | 799,98 ms | 839,90 ms | 709,28 ms | 10 booked / 40 rejected / 0 lỗi |
+| **Pha 2 (Atomic `UPDATE ... RETURNING price`) — warm** | **137,11 ms** | **90,99 ms** | **124,95 ms** | **135,04 ms** | **121,90 ms** | 10 booked / 40 rejected / 0 lỗi |
+
+→ Loại bỏ 5 câu `SELECT` lazy-load trong lúc giữ khóa giúp rút thời gian xử lý đợt tranh chấp 50 luồng nhanh hơn **6,15× (warm)** và **26,5× (cold)**, đồng thời giảm độ trễ chờ lấy kết nối HikariCP p95 từ **709–3.505 ms** xuống còn **122–154 ms**.
+
+### 6.2. Khảo sát kích thước HikariCP (40 worker đồng thời, 70% đọc phân trang / 30% ghi tranh chấp 5 chuyến)
+
+| `maximum-pool-size` | Throughput (ops/s) | Latency p50 | Latency p95 | Latency p99 | Pool wait p95 | Nhận xét cho 4 vCPU Kaggle |
+|---:|---:|---:|---:|---:|---:|---|
+| 4 | 494,5 (cold) / 862,6 (warm) | 3,43–3,54 ms | 239,99–567,31 ms | 385,94–742,80 ms | 236–561 ms | Thiếu kết nối khi tải cao, poolWait dễ tăng vọt |
+| 8 | 674,9 (cold) / 422,0 (warm) | 4,20–7,32 ms | 295,86–421,07 ms | 490,96–763,16 ms | 286–408 ms | Ổn định tốt ở tải vừa, hơi hẹp khi đọc/ghi hỗn hợp |
+| 10 | 603,0 (warm) | 5,77 ms | 390,79 ms | 598,48 ms | 381,81 ms | Mặc định HikariCP |
+| **12 (Chọn mặc định)** | **511,3–637,4** | **5,09–5,45 ms** | **241,90–282,38 ms** | **519,51–598,58 ms** | **234,63–278,07 ms** | **Khớp công thức `2×4 vCPU + 4 = 12`; cân bằng p95 thấp, không vượt ngưỡng context-switch PostgreSQL trên 4 vCPU dùng chung** |
+| 16 | 270,9 (cold) / 761,4 (warm) | 4,64–7,71 ms | 293,46–953,01 ms | 468,85–1.283,32 ms | 276–927 ms | Dễ tăng biến thiên p99 khi nhiều kết nối chờ khóa cùng lúc |
+| 24 | 491,9–839,5 | 4,06–6,21 ms | 248,53–475,91 ms | 390,87–746,34 ms | 245–467 ms | Dư kết nối so với 4 vCPU Kaggle, tốn RAM tiến trình Postgres |
+
+### 6.3. Cấu hình đã chốt (`# --- PHASE 2: A ---`) và xử lý lỗi `503 LOCK_TIMEOUT`
+
+- **OSIV:** `spring.jpa.open-in-view=false` (đã có tại dòng 22 của `application.properties` và được khóa kiểm chứng trong `DbTuningConfigTest` + `Phase2DbTuningAndLockTimeoutIntegrationTest`).
+- **Thông số mặc định cấu hình qua biến môi trường** (trong `application.properties`, `compose.yaml`, `.env.example`, `.env.docker.example`):
+  - `DB_POOL_MAX_SIZE=12` (`spring.datasource.hikari.maximum-pool-size`)
+  - `DB_POOL_MIN_IDLE=4` (`spring.datasource.hikari.minimum-idle`)
+  - `DB_POOL_CONNECTION_TIMEOUT_MS=5000` (`spring.datasource.hikari.connection-timeout`, lớn hơn `lock_timeout` để lệnh chờ khóa fail-fast trước khi cạn pool)
+  - `DB_LOCK_TIMEOUT_MS=3000` (`spring.datasource.hikari.data-source-properties.options=-c lock_timeout=3000` — áp dụng trên mọi kết nối JDBC song song với `SET TIME ZONE 'Asia/Ho_Chi_Minh'`, gấp ~20× độ trễ tranh chấp 50 luồng thực tế nên không chặn tải hợp lệ nhưng ngăn treo luồng vô hạn)
+- **Xử lý lỗi `lock_timeout` an toàn (`GlobalExceptionHandler`):** Khi PostgreSQL ngắt lệnh vì vượt `lock_timeout` (SQLState `55P03` qua `UncategorizedSQLException` hoặc `PessimisticLockingFailureException` / `QueryTimeoutException` / `LockTimeoutException`), hệ thống trả HTTP **`503 Service Unavailable`** với mã lỗi `"LOCK_TIMEOUT"` và header `Retry-After: 1` (thay vì `500 INTERNAL_ERROR`), đảm bảo không rò ghế và client có thể retry an toàn bằng `Idempotency-Key`.
+
+---
+
+## 7. Kiểm chứng tự động (Tổng hợp A + B + C)
+
+- **Toàn bộ bộ test Maven (`.\mvnw.cmd -B test`) trên PostgreSQL 16.16:** **365/365 PASS** (0 failures, 0 errors, 0 skipped), gồm toàn bộ test Pha 1, test cache/rate-limit của B, test observability/security của C và các bộ test mới của A:
+  - `PageContractTest`: chuẩn `PageQuery`/`PageResult`/`PageResponse`, không import Spring Data vào `domain/`, round-trip Jackson 3.
+  - `LargeSeedContractTest` & `test_export_locust_fixtures.py` (3/3 PASS): kiểm chứng cấu trúc seed 20k/50k, BCrypt hash và tương thích `locust_helpers.py`.
+  - `DbTuningConfigTest`: kiểm chứng `open-in-view=false`, khối `# --- PHASE 2: A ---` trong `application.properties`, `compose.yaml`, `.env*.example`.
+  - `Phase2PaginationIdempotencyAndConcurrencyIntegrationTest`: xác nhận đủ 9 index V17/V18 trong `pg_indexes`, lọc mặc định `SCHEDULED` + `available_seats > 0`, phân trang nhiều trang & biên (`page < 0`, `size = 0`, `size > 100`), `Idempotency-Key` tuần tự/xung đột `409`/cách ly user/**storm 10 luồng trùng key trên 1 ghế cuối**, và **20 user độc lập tranh 3 ghế cuối** không oversell.
+  - `Phase2DbTuningAndLockTimeoutIntegrationTest`: xác nhận `open-in-view=false`, `HikariDataSource(max=12, minIdle=4, connTimeout=5000)`, `SHOW lock_timeout = 3s`, `SHOW TIME ZONE = Asia/Ho_Chi_Minh`, tình huống giữ khóa thực tế trả về đúng HTTP **`503 LOCK_TIMEOUT`** + `Retry-After: 1` sau ~3s, và **50 user độc lập tranh 10 ghế** (10×`201`, 40×`409`, 0×`500`/`503`, `inconsistent = 0`).
+- **Xác thực Docker Compose:** `docker compose -f compose.yaml config --quiet` → hợp lệ.
+
+---
+
+## 8. Danh sách thay đổi Hợp đồng API & Cấu hình bàn giao cho Thành viên C (Giai đoạn 4)
+
+Thành viên C dùng danh sách sau để cập nhật vào `README.md` và tái xuất `docs/openapi.json` vào cuối Pha 2:
+
+| Endpoint / Thành phần | Thay đổi Pha 2 (Thành viên A) | Chi tiết hợp đồng |
+|---|---|---|
+| `GET /api/trips` | **Đổi response sang phân trang + lọc mặc định** | Query mới: `page` (int ≥ 0, mặc định `0`), `size` (int 1..100, mặc định `20`). Mặc định chỉ trả chuyến `status = SCHEDULED` và `available_seats > 0`, sắp xếp `departureTime ASC, id ASC`. Response chuyển từ `TripResponse[]` sang `PageResponse<TripResponse>` (`items`, `page`, `size`, `totalElements`, `totalPages`, `hasNext`, `hasPrevious`). |
+| `GET /api/users/me/bookings` | **Đổi response sang phân trang** | Query mới: `page` (mặc định `0`), `size` (1..100, mặc định `20`), sắp xếp `bookedAt DESC, id DESC`. Response: `PageResponse<BookingHistoryResponse>`. |
+| `GET /api/admin/trips` | **Đổi response sang phân trang** | Query mới: `page`, `size` (1..100, mặc định `20`), giữ đủ mọi trạng thái, sắp xếp `departureTime ASC, id ASC`. Response: `PageResponse<TripResponse>`. |
+| `GET /api/admin/bookings` | **Đổi response sang phân trang** | Query mới: `page`, `size` (1..100, mặc định `20`), sắp xếp `bookedAt DESC, id DESC`. Response: `PageResponse<BookingResponse>`. |
+| `POST /api/bookings` | **Bổ sung `Idempotency-Key` & mã lỗi `503 LOCK_TIMEOUT`** | Request header tùy chọn: `Idempotency-Key` (1–128 ký tự non-blank; sai trả `400 BUSINESS_ERROR`). Trùng `(user_id, Idempotency-Key)` + cùng payload trả `201 Created` kèm response header `Idempotency-Replayed: true` và body booking cũ. Trùng key nhưng khác payload trả `409 Conflict` (`error: "IDEMPOTENCY_CONFLICT"`). Vượt `lock_timeout` (3s) trả `503 Service Unavailable` (`error: "LOCK_TIMEOUT"`, header `Retry-After: 1`). |
+| `GET /api/trips/{tripId}` & 4 catalog Admin (`locations`, `operators`, `routes`, `vehicles`) | **Giữ nguyên hợp đồng Pha 1** | Không thay đổi schema; `GET /api/trips/{tripId}` vẫn trả mọi trạng thái (kể cả `CANCELLED`). |
+| Biến môi trường mới (`.env*.example`, `compose.yaml`) | **Tinh chỉnh PostgreSQL / HikariCP** | `DB_POOL_MAX_SIZE=12`, `DB_POOL_MIN_IDLE=4`, `DB_POOL_CONNECTION_TIMEOUT_MS=5000`, `DB_LOCK_TIMEOUT_MS=3000`. |
+| Ghi chú CORS (`SecurityConfig.java` của C) | **Tùy chọn nếu có browser frontend** | Cân nhắc thêm `Idempotency-Key` vào `allowedHeaders` và `Idempotency-Replayed` vào `exposedHeaders`. |

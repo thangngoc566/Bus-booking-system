@@ -12,18 +12,18 @@ Phần nâng cấp tầng Redis giải quyết hai điểm nghẽn chính của 
 
 ## 8.2. Thiết kế Key, TTL và chiến lược vô hiệu hóa (Invalidation)
 
-Hệ thống dùng **StringRedisTemplate + Jackson 3 JSON** (tránh lỗi proxy/deserialize với Java `record` và `LocalDateTime`), kết hợp **TTL jitter** ngẫu nhiên (`0..CACHE_TTL_JITTER_SECONDS`) để chống Cache Stampede.
+Hệ thống dùng **StringRedisTemplate + Jackson 3 JSON** kết hợp record trung gian (`CachedTrip`, `CachedUser`, `PageResult<CachedTrip>`) để tránh lỗi deserialize với domain model không có no-arg constructor và `LocalDateTime`, kèm **TTL jitter** ngẫu nhiên (`0..CACHE_TTL_JITTER_SECONDS`) để chống Cache Stampede.
 
 | Nhóm cache | Mẫu Key trong Redis | TTL mặc định | Chiến lược vô hiệu hóa |
 |---|---|---|---|
 | Địa điểm (`locations`) | `busbooking:loc:v{ver}:q:{base64}` / `:id:{id}` | 600s | Tăng khóa phiên bản `INCR busbooking:v:locations` và `busbooking:v:trip-catalog` sau khi tạo/sửa địa điểm |
-| Chi tiết chuyến (`trip_detail`) | `busbooking:trip:detail:v{catVer}:{tripId}` | 60s | `DEL` đúng key chuyến khi tạo/sửa/hủy chuyến hoặc đặt/hủy vé; tăng `trip-catalog` khi sửa Location/Route/Vehicle/Operator |
-| Tìm kiếm chuyến (`trip_search`) | `busbooking:trip:search:v{catVer}:s{searchVer}:{origin}:{dest}:{date}` | 30s | `INCR busbooking:v:trip-search` ($O(1)$, không dùng lệnh `KEYS *`) |
+| Chi tiết chuyến (`trip_detail`) | `busbooking:trip:detail:v{catVer}:{tripId}` | 60s | `DEL` đúng key chuyến khi `save`, `updateAvailableSeats` hoặc `deductSeatsIfScheduled` thành công; tăng `trip-catalog` khi sửa Location/Route/Vehicle/Operator |
+| Tìm kiếm chuyến (`trip_search`) | Phân trang (Stage 1+): `busbooking:trip:search:v{catVer}:s{searchVer}:{origin}:{dest}:{date}:p{page}:sz{size}`<br>Legacy (`@Deprecated`): `busbooking:trip:search:v{catVer}:s{searchVer}:{origin}:{dest}:{date}` | 30s | `INCR busbooking:v:trip-search` ($O(1)$, không dùng lệnh `KEYS *`) |
 | Danh tính JWT (`auth_user`) | `busbooking:auth:user:{userId}` | 180s | `DEL` khi cập nhật profile (`updateProfile`), lưu user (`save`) hoặc `SUPER_ADMIN` đổi vai trò (`changeRole`) |
 
 ### Đảm bảo nhất quán giao dịch và bảo mật
-- **Vô hiệu hóa sau commit (`AfterCommitExecutor`):** Mọi thao tác xóa/tăng phiên bản cache đều đăng ký qua `TransactionSynchronizationManager.afterCommit()`. Nếu transaction đặt vé bị rollback, cache không bị xóa oan; đồng thời tránh race condition khiến request đọc chen vào giữa nạp ngược số ghế cũ trước khi PostgreSQL commit.
-- **Nguồn sự thật về ghế trống:** Các lệnh đọc có khóa `findByIdForUpdate()` và trừ/hoàn ghế trong `BookingService` luôn đi thẳng xuống PostgreSQL, không bao giờ đọc từ cache.
+- **Vô hiệu hóa sau commit (`AfterCommitExecutor`):** Mọi thao tác xóa/tăng phiên bản cache (`save`, `updateAvailableSeats`, `deductSeatsIfScheduled`) đều đăng ký qua `TransactionSynchronizationManager.afterCommit()`. Nếu transaction đặt vé bị rollback hoặc trừ ghế thất bại (`Optional.empty()`), cache không bị xóa oan; đồng thời tránh race condition khiến request đọc chen vào giữa nạp ngược số ghế cũ trước khi PostgreSQL commit.
+- **Nguồn sự thật về ghế trống và dữ liệu quản trị:** Các lệnh đọc có khóa `findByIdForUpdate()`, trừ ghế nguyên tử `deductSeatsIfScheduled()`, hoàn ghế `updateAvailableSeats()` và danh sách quản trị `findForAdmin()` luôn thực thi trực tiếp trên PostgreSQL, không đọc từ cache.
 - **Bảo mật dữ liệu Auth trong Redis:** `CachingUserRepository` chỉ cache tài khoản `ACTIVE` đã xác minh email, **không bao giờ lưu `passwordHash`** vào Redis (thay bằng placeholder redacted), không cache `findByEmail()` của luồng đăng nhập, và tự động bỏ qua cache khi đang ở trong write-transaction.
 
 ## 8.3. Distributed Rate Limiter trên Redis
@@ -53,3 +53,15 @@ Cấu hình timeout kết nối ngắn (`500ms`) để tránh treo luồng HTTP 
 ```powershell
 docker compose --env-file .env.docker.example up -d redis
 docker exec busbooking-redis redis-cli ping
+```
+
+### Kaggle CPU / môi trường không dùng Docker Compose
+Cài và khởi chạy `redis-server` chạy nền (hoặc tắt tầng Redis để chạy trực tiếp với PostgreSQL + rate limiter in-memory):
+```bash
+apt-get update && apt-get install -y redis-server
+redis-server --daemonize yes --port 6379
+redis-cli ping
+
+# Hoặc chạy ứng dụng không dùng Redis:
+java -jar target/bus-booking-system.jar --app.redis.enabled=false
+```

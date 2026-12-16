@@ -14,7 +14,6 @@ import com.example.busbooking.data.adapter.RouteRepositoryAdapter;
 import com.example.busbooking.data.adapter.TripRepositoryAdapter;
 import com.example.busbooking.data.adapter.UserRepositoryAdapter;
 import com.example.busbooking.data.adapter.VehicleRepositoryAdapter;
-import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -23,6 +22,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import tools.jackson.databind.ObjectMapper;
+import com.example.busbooking.observability.CacheMetricsRecorder;
 
 @Configuration
 @EnableConfigurationProperties(CacheProperties.class)
@@ -38,7 +38,7 @@ public class RedisCacheConfig {
     public RedisCacheSupport redisCacheSupport(
             StringRedisTemplate redis,
             ObjectMapper objectMapper,
-            ObjectProvider<MeterRegistry> meters,
+            ObjectProvider<CacheMetricsRecorder> meters,
             CacheProperties properties) {
         return new RedisCacheSupport(
                 redis,

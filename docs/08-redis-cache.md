@@ -44,7 +44,11 @@ Cấu hình timeout kết nối ngắn (`500ms`) để tránh treo luồng HTTP 
 
 ## 8.5. Metrics xuất ra Prometheus (phối hợp với C)
 
-- `busbooking.cache.requests` (tag: `cache=locations|trip_detail|trip_search|auth_user`, `result=hit|miss|error|write_error`)
+Tầng cache ghi nhận trực tiếp qua bean `CacheMetricsRecorder` (`com.example.busbooking.observability`):
+- `busbooking.cache.requests` (tag: `cache=locations|trip_detail|trip_search|auth_user`, `result=hit|miss`)
+- `busbooking.cache.hit.ratio` (Gauge `[0.0, 1.0]`, tag: `cache`)
+- `busbooking.cache.evictions` (tag: `cache`)
+- `busbooking.cache.fallbacks` (tag: `cache`)
 - `busbooking.ratelimit.requests` (tag: `endpoint`, `result=allowed|blocked|fallback_allow|fallback_deny`)
 
 ## 8.6. Chạy Redis trên Docker Compose và Kaggle CPU

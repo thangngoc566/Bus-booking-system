@@ -14,6 +14,7 @@ import com.example.busbooking.data.adapter.RouteRepositoryAdapter;
 import com.example.busbooking.data.adapter.TripRepositoryAdapter;
 import com.example.busbooking.data.adapter.UserRepositoryAdapter;
 import com.example.busbooking.data.adapter.VehicleRepositoryAdapter;
+import com.example.busbooking.observability.CacheMetricsRecorder;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -22,7 +23,9 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import tools.jackson.databind.ObjectMapper;
-import com.example.busbooking.observability.CacheMetricsRecorder;
+
+import java.time.Clock;
+import java.time.Duration;
 
 @Configuration
 @EnableConfigurationProperties(CacheProperties.class)
@@ -40,11 +43,19 @@ public class RedisCacheConfig {
             ObjectMapper objectMapper,
             ObjectProvider<CacheMetricsRecorder> meters,
             CacheProperties properties) {
+        CacheProperties.Cache cacheConfig = properties.getCache();
+        RedisFailureCircuit circuit = new RedisFailureCircuit(
+                cacheConfig.getCircuitFailureThreshold(),
+                Duration.ofSeconds(cacheConfig.getCircuitCooldownSeconds()),
+                Clock.systemUTC()
+        );
         return new RedisCacheSupport(
                 redis,
                 objectMapper,
                 meters.getIfAvailable(),
-                properties.getCache().getTtlJitterSeconds()
+                cacheConfig.getTtlJitterSeconds(),
+                circuit,
+                new SingleFlightCoalescer()
         );
     }
 
@@ -98,30 +109,36 @@ public class RedisCacheConfig {
     @Bean
     @Primary
     @ConditionalOnProperty(name = "app.redis.enabled", havingValue = "true", matchIfMissing = true)
-    public RouteRepository invalidatingRouteRepository(
+    public RouteRepository cachingRouteRepository(
             RouteRepositoryAdapter delegate,
             RedisCacheSupport cache,
-            AfterCommitExecutor afterCommit) {
-        return new InvalidatingCatalogRepositories.RouteDecorator(delegate, cache, afterCommit);
+            AfterCommitExecutor afterCommit,
+            CacheProperties properties) {
+        return new CachingRouteRepository(delegate, cache, afterCommit,
+                properties.getCache().getRoutesTtlSeconds());
     }
 
     @Bean
     @Primary
     @ConditionalOnProperty(name = "app.redis.enabled", havingValue = "true", matchIfMissing = true)
-    public VehicleRepository invalidatingVehicleRepository(
+    public VehicleRepository cachingVehicleRepository(
             VehicleRepositoryAdapter delegate,
             RedisCacheSupport cache,
-            AfterCommitExecutor afterCommit) {
-        return new InvalidatingCatalogRepositories.VehicleDecorator(delegate, cache, afterCommit);
+            AfterCommitExecutor afterCommit,
+            CacheProperties properties) {
+        return new CachingVehicleRepository(delegate, cache, afterCommit,
+                properties.getCache().getVehiclesTtlSeconds());
     }
 
     @Bean
     @Primary
     @ConditionalOnProperty(name = "app.redis.enabled", havingValue = "true", matchIfMissing = true)
-    public OperatorRepository invalidatingOperatorRepository(
+    public OperatorRepository cachingOperatorRepository(
             BusOperatorRepositoryAdapter delegate,
             RedisCacheSupport cache,
-            AfterCommitExecutor afterCommit) {
-        return new InvalidatingCatalogRepositories.OperatorDecorator(delegate, cache, afterCommit);
+            AfterCommitExecutor afterCommit,
+            CacheProperties properties) {
+        return new CachingOperatorRepository(delegate, cache, afterCommit,
+                properties.getCache().getOperatorsTtlSeconds());
     }
 }

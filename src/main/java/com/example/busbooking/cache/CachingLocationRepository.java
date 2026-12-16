@@ -31,13 +31,8 @@ public final class CachingLocationRepository implements LocationRepository {
             return delegate.search(query);
         }
         String key = CacheKeys.locationSearch(version, query);
-        Optional<List<Location>> cached = cache.get(CACHE_NAME, key, LOCATION_LIST_TYPE);
-        if (cached.isPresent()) {
-            return cached.get();
-        }
-        List<Location> fresh = delegate.search(query);
-        cache.put(CACHE_NAME, key, fresh, ttlSeconds);
-        return fresh;
+        return cache.getOrLoad(CACHE_NAME, key, LOCATION_LIST_TYPE, ttlSeconds,
+                () -> delegate.search(query));
     }
 
     @Override
@@ -50,13 +45,8 @@ public final class CachingLocationRepository implements LocationRepository {
             return delegate.findById(id);
         }
         String key = CacheKeys.locationById(version, id);
-        Optional<Location> cached = cache.get(CACHE_NAME, key, Location.class);
-        if (cached.isPresent()) {
-            return cached;
-        }
-        Optional<Location> fresh = delegate.findById(id);
-        fresh.ifPresent(location -> cache.put(CACHE_NAME, key, location, ttlSeconds));
-        return fresh;
+        return cache.getOrLoadOptional(CACHE_NAME, key, Location.class, ttlSeconds,
+                () -> delegate.findById(id));
     }
 
     @Override
@@ -69,7 +59,8 @@ public final class CachingLocationRepository implements LocationRepository {
         Location saved = delegate.save(location);
         afterCommit.run(() -> {
             cache.bumpVersion(CacheKeys.LOCATIONS_VERSION);
-            // Trip details/search embed origin & destination location names
+            // Routes and trip details/search embed origin & destination locations
+            cache.bumpVersion(CacheKeys.ROUTES_VERSION);
             cache.bumpVersion(CacheKeys.TRIP_CATALOG_VERSION);
         });
         return saved;

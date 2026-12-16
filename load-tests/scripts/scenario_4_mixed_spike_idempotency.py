@@ -178,6 +178,9 @@ class MixedWorkloadUser(HttpUser):
             elif response.status_code == 429:
                 self.outcomes.inc("rate_limited_429")
                 response.success()
+            elif response.status_code == 503:
+                self.outcomes.inc("lock_timeout_503")
+                response.failure("HTTP 503")
             else:
                 self.outcomes.inc("unexpected_error")
                 response.failure(f"HTTP {response.status_code}")
@@ -204,6 +207,9 @@ class MixedWorkloadUser(HttpUser):
             elif response.status_code == 429:
                 self.outcomes.inc("rate_limited_429")
                 response.success()
+            elif response.status_code == 503:
+                self.outcomes.inc("lock_timeout_503")
+                response.failure("HTTP 503")
             else:
                 self.outcomes.inc("unexpected_error")
                 response.failure(f"HTTP {response.status_code}")
@@ -252,6 +258,10 @@ class MixedWorkloadUser(HttpUser):
                 self.outcomes.inc("rate_limited_429")
                 first_resp.success()
                 return
+            elif first_resp.status_code == 503:
+                self.outcomes.inc("lock_timeout_503")
+                first_resp.failure("HTTP 503")
+                return
             else:
                 self.outcomes.inc("unexpected_error")
                 first_resp.failure(f"HTTP {first_resp.status_code}")
@@ -282,6 +292,14 @@ class MixedWorkloadUser(HttpUser):
                     return
                 if replay_id == first_id and replay_code == first_code:
                     self.outcomes.inc("idempotency_matched")
+                    replayed_hdr = None
+                    if getattr(replay_resp, "headers", None) is not None:
+                        replayed_hdr = (
+                            replay_resp.headers.get("Idempotency-Replayed")
+                            or replay_resp.headers.get("idempotency-replayed")
+                        )
+                    if str(replayed_hdr or "").strip().lower() == "true":
+                        self.outcomes.inc("idempotency_replayed_header")
                     replay_resp.success()
                 else:
                     self.outcomes.inc("idempotency_mismatch")
@@ -291,6 +309,10 @@ class MixedWorkloadUser(HttpUser):
                         )
                     else:
                         replay_resp.success()
+                return
+            if replay_resp.status_code == 503:
+                self.outcomes.inc("lock_timeout_503")
+                replay_resp.failure("HTTP 503")
                 return
             self.outcomes.inc("unexpected_error")
             replay_resp.failure(f"HTTP {replay_resp.status_code}")

@@ -1,4 +1,82 @@
-# Kết quả kiểm thử tải Pha 1
+# Báo cáo & Hạ tầng Kiểm thử tải BusBooking (Pha 1 Baseline & Pha 2 Kaggle CPU)
+
+Tài liệu này lưu trữ **kết quả thực đo Pha 1 Baseline** đồng thời trình bày **giao thức kiểm thử tải 3 mốc Pha 2 (`M0 -> M1 -> M2`)** trên Kaggle CPU do Thành viên C xây dựng dựa trên bộ dữ liệu 20k/50k của Thành viên A và cấu hình Redis/Rate Limit của Thành viên B.
+
+---
+
+# Phần I — Giao thức & Hạ tầng Kiểm thử tải Pha 2 (`M0 -> M1 -> M2`)
+
+## 1. Khắc phục 6 Hạn chế của Baseline Pha 1
+
+| # | Hạn chế của Pha 1 (đã ghi nhận tại Phần II) | Giải pháp kỹ thuật Pha 2 (Thành viên C) | Module triển khai |
+|---|---|---|---|
+| 1 | Lệch số liệu giữa CSV snapshot và console cuối lượt (2.834 vs 2.864 ở `read_u20`, 2.789 vs 2.816 ở POST) | Chốt **1 mốc thống kê duy nhất** (`final_locust_stats_csv` sau `--stop-timeout 15`), chạy kèm kiểm chứng tự động `verify_csv_console_parity()` (`request_delta == 0`). | `common/benchmark_runner.py` |
+| 2 | Mỗi mức đo 60s gộp cả warm-up JIT/HikariCP và ramp-up | Tách rõ **Warm-up 20s** (không ghi CSV đo) -> nghỉ 2s -> **Measure 60s** chính thức. | `common/benchmark_runner.py` |
+| 3 | Không ghim phiên bản `psutil` (`requirements` ghi `>=6,<9`, output chạy `5.9.5`) và nhãn đồ thị RAM ghi nhầm MB/MiB | Ghim cứng `psutil==7.2.2`, `locust==2.48.0`, kiểm tra tự động `check_psutil_pin()`, chuẩn hóa đơn vị **MiB** ($1024^2$). | `load-tests/requirements.txt`, `common/manifest_builder.py` |
+| 4 | Chỉ đo CPU/RAM tiến trình `java`, không lưu mẫu từng giây | Đo và xuất raw CSV từng giây (`*_resources_raw.csv`) cho cả **4 nhóm tiến trình** (`java`, `postgres`, `redis`, `locust`) + tổng stack. | `common/resource_monitor.py` |
+| 5 | Chưa lưu Git commit hash và SHA-256 của seed SQL / script Locust vào manifest | Xuất `*_manifest.json` ghi đủ Git commit, model CPU/RAM, version runtime và SHA-256 của JAR, `busbooking_seed_large.sql`, Locust scripts. | `common/manifest_builder.py` |
+| 6 | Dataset quá nhỏ (5 Trip GET), chỉ dùng 1 JWT test, chưa test tranh chấp ghế & rate limit | Kết nối bộ seed lớn của A (**20.000 trips**, **50.000 bookings**, **1.000 USER**, **50 routes**), 100 USER JWT độc lập (`TokenPool`), kiểm chứng cân bằng ghế bắt buộc (`trips_with_incorrect_seat_balance == 0`) sau mọi bài ghi. | `load-tests/datasets/`, `common/seat_consistency.py`, `scenario_1..4` |
+
+---
+
+## 2. Thiết kế 3 Mốc Đo Tách bạch Đóng góp (Same Hardware / Seed / Harness)
+
+| Mốc đo | Trạng thái mã nguồn & Cấu hình chạy | Mục tiêu chứng minh |
+|---|---|---|
+| **`M0` (Baseline Pha 1)** | Checkout commit Pha 1 (`19aa49f`), nạp cùng bộ seed 20k/50k (`busbooking_seed_large.sql`), chạy với cấu hình không phân trang, không V17/V18 index, không Redis. | Tái lập baseline Pha 1 trên dữ liệu quy mô thật và thước đo chuẩn hóa Pha 2. |
+| **`M1` (Sau khi merge A)** | Bản build `main` đã hợp nhất A + B, bật cờ **`--app.redis.enabled=false`** để cô lập toàn bộ tối ưu PostgreSQL/JPA của Thành viên A (V17/V18, JPA Specification, `PageResponse`, Atomic `UPDATE ... RETURNING price`, bỏ lazy-load/reflection, HikariCP pool 12, `lock_timeout=3000ms` -> `503 LOCK_TIMEOUT`, `Idempotency-Key`). | Tách bạch phần cải thiện hiệu năng đến từ CSDL và tối ưu luồng ghi/khóa của A. |
+| **`M2` (A + B hoàn chỉnh)** | Cùng bản build `main`, khởi chạy `redis-server` local (`apt-get install -y redis-server; redis-server --daemonize yes --port 6379`) và bật **`--app.redis.enabled=true`** (Cache-Aside địa điểm, chi tiết chuyến, tìm kiếm chuyến, danh tính JWT `CurrentUserLoader`, Lua Fixed-Window Rate Limit). | Định lượng thêm đóng góp của tầng Redis Cache (RPS, giảm Postgres CPU, `busbooking.cache.hit.ratio`) và kiểm chứng `429 RATE_LIMITED`. |
+
+---
+
+## 3. Bộ 4 Kịch bản Locust Pha 2 & Kết quả Kiểm chứng Tự động Hiện có
+
+- **`scenario_1_baseline_replay.py` (Baseline Replay):** Chạy lại GET (1, 5, 10, 20 users, 3:1 list/detail trên Trip `3`) và POST clean booking (20 users, 4 slots/trip trên Partition B `booking_clean_trip_ids.json`) với hỗ trợ đồng thời JSON list Pha 1 và `PageResponse` Pha 2.
+- **`scenario_2_read_saturation.py` (Read Saturation):** 20 / 40 / 60 users, `wait_time = 0.02–0.08s`, trộn filter theo tuyến/ngày (`search_filters.json`), chi tiết chuyến (`trip_ids.json`) và `GET /api/locations`; thu thập thêm `busbooking.cache.hit.ratio` từ `/actuator/prometheus`.
+- **`scenario_3_last_seat_contention.py` (Last-Seat Contention):** 50–100 tài khoản `USER` riêng biệt (`users_sample_100.json`) tranh đặt các chuyến 10 ghế và 5 ghế (Partition C); phân loại rõ `201`, `409 INSUFFICIENT_SEATS`, `429 RATE_LIMITED`, `503 LOCK_TIMEOUT` và xác minh `trips_with_incorrect_seat_balance == 0`.
+- **`scenario_4_mixed_spike_idempotency.py` (Mixed 80/20 + Idempotency + Spike 429):** 40 users (80% đọc, 20% tạo/hủy booking & phát lại cùng `Idempotency-Key` kiểm tra trùng ID + header `Idempotency-Replayed: true`), kèm lượt **Scenario 4B Spike Test** (`--auth.rate-limit.booking-limit=15`, `BUSBOOKING_SPIKE_BURST_SIZE=25`) kích hoạt HTTP `429` + `Retry-After`.
+
+### 3.1. Số liệu Micro-benchmark PostgreSQL 16.16 đã xác minh (Thành viên A — `docs/07-db-performance.md`)
+
+Trong lúc chờ thực thi trực tiếp notebook 3 mốc trên runtime Kaggle CPU, các cải thiện cốt lõi ở tầng PostgreSQL đã được Thành viên A đo thực tế trên `busbooking_seed_large.sql` (**20.000 trips**, **50.000 bookings**):
+
+| Truy vấn / Tác vụ | Trước (`V16` + `:skipX`) | Sau (`V17/V18` + `LIMIT 20` + Atomic) | Mức cải thiện đã xác minh |
+|---|---|---|---|
+| `GET /api/trips` (lọc tuyến + ngày) | 2,999 ms · 503 buffers (`Seq Scan`) | 0,379 ms · 78 buffers (`Bitmap Index Scan`) | **7,9× nhanh hơn**, -84% buffers |
+| `GET /api/trips` (không lọc, `LIMIT 20`) | 43,696 ms · 500 buffers (`Sort` 20k dòng) | 0,287 ms · 78 buffers (`Index Scan`) | **152× nhanh hơn**, -84% buffers |
+| `GET /api/users/me/bookings` | 4,821 ms · 863 buffers | 0,129 ms · 23 buffers | **37× nhanh hơn**, -97% buffers |
+| Tranh chấp 50 luồng × 10 ghế (cold) | 4.279,13 ms wall · p95 = 4.214,54 ms | **161,67 ms wall · p95 = 157,16 ms** | **26,5× nhanh hơn** (10/40/0 lỗi) |
+| Tranh chấp 50 luồng × 10 ghế (warm) | 842,98 ms wall · p95 = 799,98 ms | **137,11 ms wall · p95 = 124,95 ms** | **6,15× nhanh hơn** (10/40/0 lỗi) |
+
+### 3.2. Bảng đối chiếu Kaggle CPU 3 Mốc (`M0 -> M1 -> M2`)
+
+> **Trạng thái thực thi Kaggle CPU:** Bộ notebook tự động ([`busbooking-kaggle-phase2-benchmark.ipynb`](notebook/busbooking-kaggle-phase2-benchmark.ipynb)), parser metric Prometheus ([`prometheus_snapshot.py`](scripts/common/prometheus_snapshot.py)), sinh biểu đồ ([`chart_generator.py`](scripts/common/chart_generator.py)) và trình tổng hợp báo cáo ([`report_compiler.py`](scripts/common/report_compiler.py)) đã hoàn thiện và pass toàn bộ unit test cục bộ. Các ô **`M0 (20k)`**, **`M1`** và **`M2`** dưới đây được giữ ở trạng thái **Pending Kaggle CPU run** để tránh điền số ước lượng thiếu kiểm chứng.
+
+| Kịch bản & Mức tải | M0 (Pha 1 Ref — 20k) | M1 (A Only, Redis OFF) | M2 (A + B, Redis ON) | CSV = Console Parity | Inconsistent Trips |
+|---|---:|---:|---:|:---:|---:|
+| Scenario 1 — GET Read (20u, Parity) | *Pending Kaggle CPU run* | *Pending Kaggle CPU run* | *Pending Kaggle CPU run* | Kiểm tự động | — |
+| Scenario 1 — POST Booking (20u, Clean Partition B) | *Pending Kaggle CPU run* | *Pending Kaggle CPU run* | *Pending Kaggle CPU run* | Kiểm tự động | Yêu cầu `0` |
+| Scenario 2 — Read Saturation (20u / 40u / 60u) | *Pending Kaggle CPU run* | *Pending Kaggle CPU run* | *Pending Kaggle CPU run* | Kiểm tự động | — |
+| Scenario 3 — Last-Seat Contention (50u / 100u) | *Pending Kaggle CPU run* | *Pending Kaggle CPU run* | *Pending Kaggle CPU run* | Kiểm tự động | Yêu cầu `0` |
+| Scenario 4 — Mixed 80/20 + Idempotency Replay (40u) | *Pending Kaggle CPU run* | *Pending Kaggle CPU run* | *Pending Kaggle CPU run* | Kiểm tự động | Yêu cầu `0` |
+| Scenario 4B — Spike Rate Limit (`booking-limit=15`) | N/A (không có ở Pha 1) | — | *Pending Kaggle CPU run* (`429 + Retry-After`) | Kiểm tự động | Yêu cầu `0` |
+
+### 3.3. Hướng dẫn chạy & tự động điền bảng/biểu đồ sau khi chạy Kaggle CPU
+
+1. Mở [`notebook/busbooking-kaggle-phase2-benchmark.ipynb`](notebook/busbooking-kaggle-phase2-benchmark.ipynb) trên **Kaggle Notebook (CPU, tắt GPU, bật Internet để `pip`/`git`)**.
+2. Chạy lần lượt 3 phiên với biến cấu hình đầu notebook `MILESTONE = "m0"`, `MILESTONE = "m1"`, `MILESTONE = "m2"` và giải nén 3 file `.zip` xuất ra vào:
+   - `load-tests/results/phase2/m0/`
+   - `load-tests/results/phase2/m1/`
+   - `load-tests/results/phase2/m2/`
+3. Tại thư mục gốc repository, chạy một lệnh duy nhất để sinh trọn bộ biểu đồ PNG (`throughput_comparison.png`, `latency_p95_comparison.png`, `resource_cpu_ram_comparison.png`, `cache_hit_ratio_m2.png`) và báo cáo Markdown đối chiếu:
+
+```powershell
+python load-tests/scripts/common/report_compiler.py --results-dir load-tests/results/phase2 --output load-tests/results/phase2/comparison_report.md --generate-charts
+```
+
+---
+
+# Phần II — Kết quả Kiểm thử tải Pha 1 (Baseline Gốc)
 
 **Ngày kiểm thử:** 27/10/2026  
 **Môi trường:** Kaggle Notebook - CPU, không sử dụng GPU  
@@ -89,7 +167,7 @@ Bảng so sánh dùng snapshot CSV, chưa chốt là thống kê cuối lượt 
 
 ![So sánh RAM](results/busbooking_baseline/ram_comparison.png)
 
-## 5. Giới hạn và ý nghĩa của kết quả
+## 5. Giới hạn và ý nghĩa của kết quả Pha 1
 
 - Đây là **baseline ở những mức tải đã thử**, không phải số người dùng tối đa mà hệ thống chịu được.
 - Java, PostgreSQL và Locust cùng chạy trong một phiên Kaggle; số CPU/RAM chỉ phản ánh **tiến trình Java**. RAM chia 1024² nên là **MiB**, kể cả các PNG còn ghi nhãn MB. Mẫu CPU/RAM từng thời điểm không được lưu thành artifact, nên chỉ đối chiếu được summary/output notebook, chưa tính lại độc lập các giá trị tổng hợp.
@@ -98,6 +176,4 @@ Bảng so sánh dùng snapshot CSV, chưa chốt là thống kê cuối lượt 
 - POST phân phối trên nhiều Trip nhằm hạn chế hết ghế; không phải stress test dành riêng cho tranh chấp ghế cuối cùng.
 - Không sử dụng POST fixture đã tiêu thụ ghế để chạy lại benchmark; cần tạo fixture mới hoặc khôi phục dữ liệu sạch.
 
-**Kết luận:** CSV và console của GET/POST chính thức đều ghi **0 lỗi Locust**; output notebook/booking manifest ghi 0 Trip sai cân bằng ghế trong fixture sau tải. Bộ số liệu là **baseline Pha 1 tham khảo**; trước khi chốt so sánh Pha 2 cần làm rõ mốc CSV–console, phiên bản psutil, nguồn commit và giới hạn bằng chứng tài nguyên nêu trên.
-
-
+**Kết luận Pha 1:** CSV và console của GET/POST chính thức đều ghi **0 lỗi Locust**; output notebook/booking manifest ghi 0 Trip sai cân bằng ghế trong fixture sau tải. Toàn bộ 6 hạn chế trên đã được xử lý trong bộ công cụ Pha 2 tại Phần I.

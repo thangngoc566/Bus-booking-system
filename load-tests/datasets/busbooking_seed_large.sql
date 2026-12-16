@@ -345,16 +345,23 @@ ORDER BY bs.id;
 -- -----------------------------------------------------------------------------
 -- 8. Reconcile trips.available_seats from CONFIRMED bookings
 -- -----------------------------------------------------------------------------
+WITH seat_totals AS (
+    SELECT
+        t.id AS trip_id,
+        v.seat_capacity - COALESCE(b.confirmed_seats, 0) AS reconciled_seats
+    FROM public.trips t
+    JOIN public.vehicles v ON v.id = t.vehicle_id
+    LEFT JOIN (
+        SELECT trip_id, SUM(quantity) AS confirmed_seats
+        FROM public.bookings
+        WHERE status = 'CONFIRMED'
+        GROUP BY trip_id
+    ) b ON b.trip_id = t.id
+)
 UPDATE public.trips t
-SET available_seats = v.seat_capacity - COALESCE(b.confirmed_seats, 0)
-FROM public.vehicles v
-LEFT JOIN (
-    SELECT trip_id, SUM(quantity) AS confirmed_seats
-    FROM public.bookings
-    WHERE status = 'CONFIRMED'
-    GROUP BY trip_id
-) b ON b.trip_id = t.id
-WHERE v.id = t.vehicle_id;
+SET available_seats = st.reconciled_seats
+FROM seat_totals st
+WHERE t.id = st.trip_id;
 
 -- -----------------------------------------------------------------------------
 -- 9. Synchronize PostgreSQL identity sequences

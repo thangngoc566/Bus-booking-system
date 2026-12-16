@@ -1,9 +1,12 @@
 package com.example.busbooking.api.controller;
 
-import com.example.busbooking.api.dto.trip.*;
+import com.example.busbooking.api.dto.common.PageResponse;
+import com.example.busbooking.api.dto.trip.TripRequest;
+import com.example.busbooking.api.dto.trip.TripResponse;
 import com.example.busbooking.api.mapper.TripDtoMapper;
 import com.example.busbooking.business.service.TripService;
 import com.example.busbooking.domain.enums.TripStatus;
+import com.example.busbooking.domain.model.PageQuery;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -11,9 +14,9 @@ import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
 import java.net.URI;
 import java.time.LocalDate;
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/admin/trips")
@@ -28,12 +31,19 @@ public class AdminTripController {
     }
 
     @GetMapping
-    @Operation(summary = "List trips in all states with optional admin filters")
-    public List<TripResponse> list(@RequestParam(required = false) Long routeId,
-                                  @RequestParam(required = false) TripStatus status,
-                                  @RequestParam(required = false)
-                                  @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate departureDate) {
-        return service.listForAdmin(routeId, status, departureDate).stream().map(mapper::toResponse).toList();
+    @Operation(summary = "List trips in all states with optional admin filters and pagination")
+    public PageResponse<TripResponse> list(
+            @RequestParam(required = false) Long routeId,
+            @RequestParam(required = false) TripStatus status,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate departureDate,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
+        PageQuery pageQuery = PageQuery.of(page, size);
+        return PageResponse.from(
+                service.listForAdmin(routeId, status, departureDate, pageQuery),
+                mapper::toResponse
+        );
     }
 
     @PostMapping

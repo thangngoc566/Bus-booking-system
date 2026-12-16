@@ -10,8 +10,14 @@ import com.example.busbooking.domain.model.PageResult;
 import com.example.busbooking.domain.model.Trip;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 
@@ -42,74 +48,70 @@ class TripRepositoryAdapterTest {
     private Trip trip;
 
     @Test
-    @SuppressWarnings("deprecation")
-    void search_withoutDatePassesBothDateBoundsAsNull() {
-        when(repository.search(null, 2L, null, null)).thenReturn(List.of());
-        TripRepositoryAdapter adapter = new TripRepositoryAdapter(repository, mapper);
-
-        assertEquals(List.of(), adapter.search(null, 2L, null));
-
-        verify(repository).search(null, 2L, null, null);
-        verifyNoInteractions(mapper);
-    }
-
-    @Test
-    @SuppressWarnings("deprecation")
-    void search_withDateUsesHalfOpenWholeDayRange() {
+    @SuppressWarnings("unchecked")
+    void search_delegatesToJpaSpecificationWithDepartureAndIdOrder() {
         TripEntity entity = mock(TripEntity.class);
-        when(repository.search(eq(1L), eq(2L),
-                eq(LocalDate.of(2026, 10, 25).atStartOfDay()),
-                eq(LocalDate.of(2026, 10, 26).atStartOfDay())))
-                .thenReturn(List.of(entity));
+        PageRequest expectedPageable = PageRequest.of(
+                1, 20, Sort.by(Sort.Order.asc("departureTime"), Sort.Order.asc("id")));
+        when(repository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(entity), expectedPageable, 21L));
         when(mapper.toDomain(entity)).thenReturn(trip);
-        TripRepositoryAdapter adapter = new TripRepositoryAdapter(repository, mapper);
 
-        assertEquals(List.of(trip), adapter.search(1L, 2L, LocalDate.of(2026, 10, 25)));
+        TripRepositoryAdapter adapter = new TripRepositoryAdapter(repository, mapper, jdbcTemplate);
+        PageResult<Trip> result = adapter.search(1L, 2L, LocalDate.of(2026, 11, 1), new PageQuery(1, 20));
 
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(repository).findAll(any(Specification.class), pageableCaptor.capture());
+        assertEquals(expectedPageable, pageableCaptor.getValue());
+        assertEquals(List.of(trip), result.items());
+        assertEquals(21L, result.totalElements());
+        assertEquals(2, result.totalPages());
+        assertFalse(result.hasNext());
+        assertTrue(result.hasPrevious());
         verify(mapper).toDomain(entity);
     }
 
     @Test
-    void search_withPageQueryReturnsDomainPageResult() {
-        TripEntity e1 = mock(TripEntity.class);
-        TripEntity e2 = mock(TripEntity.class);
-        TripEntity e3 = mock(TripEntity.class);
-        Trip t1 = mock(Trip.class);
-        Trip t2 = mock(Trip.class);
-        Trip t3 = mock(Trip.class);
-        when(repository.search(1L, 2L, null, null)).thenReturn(List.of(e1, e2, e3));
-        when(mapper.toDomain(e1)).thenReturn(t1);
-        when(mapper.toDomain(e2)).thenReturn(t2);
-        when(mapper.toDomain(e3)).thenReturn(t3);
+    @SuppressWarnings("unchecked")
+    void findForAdmin_delegatesToJpaSpecificationAndReturnsEmptyPage() {
+        when(repository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 10), 0L));
 
         TripRepositoryAdapter adapter = new TripRepositoryAdapter(repository, mapper, jdbcTemplate);
-        PageResult<Trip> page0 = adapter.search(1L, 2L, null, new PageQuery(0, 2));
-        PageResult<Trip> page1 = adapter.search(1L, 2L, null, new PageQuery(1, 2));
-
-        assertEquals(List.of(t1, t2), page0.items());
-        assertEquals(3L, page0.totalElements());
-        assertEquals(2, page0.totalPages());
-        assertTrue(page0.hasNext());
-        assertFalse(page0.hasPrevious());
-
-        assertEquals(List.of(t3), page1.items());
-        assertFalse(page1.hasNext());
-        assertTrue(page1.hasPrevious());
-    }
-
-    @Test
-    void findForAdmin_withPageQueryReturnsEmptyItemsWhenOffsetPastTotal() {
-        when(repository.findForAdmin(1L, TripStatus.SCHEDULED, null, null, false, false, true))
-                .thenReturn(List.of());
-        TripRepositoryAdapter adapter = new TripRepositoryAdapter(repository, mapper, jdbcTemplate);
-
-        PageResult<Trip> page = adapter.findForAdmin(1L, TripStatus.SCHEDULED, null, new PageQuery(2, 10));
+        PageResult<Trip> page = adapter.findForAdmin(1L, TripStatus.SCHEDULED, null, new PageQuery(0, 10));
 
         assertTrue(page.items().isEmpty());
         assertEquals(0L, page.totalElements());
         assertEquals(0, page.totalPages());
         assertFalse(page.hasNext());
-        assertTrue(page.hasPrevious());
+        assertFalse(page.hasPrevious());
+        verifyNoInteractions(mapper);
+    }
+
+    @Test
+    void findByIdForUpdate_mapsScalarFieldsOnlyWithoutTriggeringLazyLoads() {
+        TripEntity entity = mock(TripEntity.class);
+        when(repository.findByIdForUpdate(10L)).thenReturn(Optional.of(entity));
+        when(mapper.toDomainWithoutSummaries(entity)).thenReturn(trip);
+
+        TripRepositoryAdapter adapter = new TripRepositoryAdapter(repository, mapper, jdbcTemplate);
+        assertEquals(Optional.of(trip), adapter.findByIdForUpdate(10L));
+
+        verify(mapper).toDomainWithoutSummaries(entity);
+        verify(mapper, never()).toDomain(any());
+    }
+
+    @Test
+    void findScalarById_mapsScalarFieldsOnlyWithoutJoiningAssociations() {
+        TripEntity entity = mock(TripEntity.class);
+        when(repository.findById(10L)).thenReturn(Optional.of(entity));
+        when(mapper.toDomainWithoutSummaries(entity)).thenReturn(trip);
+
+        TripRepositoryAdapter adapter = new TripRepositoryAdapter(repository, mapper, jdbcTemplate);
+        assertEquals(Optional.of(trip), adapter.findScalarById(10L));
+
+        verify(mapper).toDomainWithoutSummaries(entity);
+        verify(mapper, never()).toDomain(any());
     }
 
     @Test

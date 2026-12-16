@@ -1,8 +1,8 @@
 package com.example.busbooking.data.mapper;
 
 import com.example.busbooking.data.entity.TripEntity;
-import com.example.busbooking.domain.model.Trip;
 import com.example.busbooking.domain.model.RouteSummary;
+import com.example.busbooking.domain.model.Trip;
 import com.example.busbooking.domain.model.VehicleSummary;
 import org.springframework.stereotype.Component;
 
@@ -34,6 +34,27 @@ public class TripPersistenceMapper {
                 entity.getStatus(),
                 route,
                 vehicle
+        );
+    }
+
+    /**
+     * Maps only scalar columns of {@link TripEntity} without dereferencing lazy associations,
+     * eliminating the 5 extra lazy-load SELECTs while holding a {@code FOR UPDATE} lock.
+     */
+    public Trip toDomainWithoutSummaries(TripEntity entity) {
+        if (entity == null) {
+            return null;
+        }
+
+        return new Trip(
+                entity.getId(),
+                entity.getRouteId(),
+                entity.getVehicleId(),
+                entity.getDepartureTime(),
+                entity.getArrivalTime(),
+                entity.getPrice(),
+                entity.getAvailableSeats(),
+                entity.getStatus()
         );
     }
 }

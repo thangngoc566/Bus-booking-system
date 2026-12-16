@@ -116,6 +116,12 @@ public final class CachingTripRepository implements TripRepository {
     }
 
     @Override
+    public Optional<Trip> findScalarById(Long tripId) {
+        // Bypass cache: used to classify booking rejection reasons directly against PostgreSQL
+        return delegate.findScalarById(tripId);
+    }
+
+    @Override
     public Trip save(Trip trip) {
         Trip saved = delegate.save(trip);
         Long affectedId = saved != null && saved.getId() != null

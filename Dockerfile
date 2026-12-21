@@ -10,7 +10,7 @@ COPY src ./src
 RUN mvn -B -DskipTests package
 
 # Stage 2: Minimal hardened runtime image
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:25-jre
 
 WORKDIR /app
 

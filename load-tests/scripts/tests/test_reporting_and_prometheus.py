@@ -205,7 +205,6 @@ class ReportingAndPrometheusTest(unittest.TestCase):
             '"m2"',
             "--app.redis.enabled=",
             "redis-server",
-            "run_benchmark_step",
             "run_seat_consistency_check",
             "scrape_prometheus_metrics",
             "--auth.rate-limit.booking-limit=15",
@@ -213,6 +212,8 @@ class ReportingAndPrometheusTest(unittest.TestCase):
             "amazon-corretto-21",
             "pg_lsclusters",
             "JAVA_HOME",
+            "common.benchmark_runner",
+            "run_step_isolated",
         ):
             self.assertIn(token, joined)
 

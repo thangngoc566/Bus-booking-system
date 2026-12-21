@@ -33,9 +33,9 @@
   - Gắn common tag `application=${spring.application.name:busbooking}` lên toàn bộ `MeterRegistry`.
   - Giới hạn số nhãn `uri` tối đa `MAX_HTTP_URI_TAGS = 100` trên `http.server.requests` bằng `MeterFilter.maximumAllowableTags(..., MeterFilter.deny())` để chống bùng nổ cardinality từ URL lạ/404.
   - Bật histogram phân vị & các mốc SLO (`25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2s, 5s`) cho `http.server.requests`.
-- **`CacheMetricsRecorder` (tích hợp trực tiếp với gói `cache/` và `security/ratelimit/` của Thành viên B)**:
+- **`CacheMetricsRecorder` (tích hợp trực tiếp với gói `cache/` và `security/ratelimit/` của Thành viên B, gồm cả PR #24 bổ sung catalog decorators, `SingleFlightCoalescer` và `RedisFailureCircuit`):**
   - `busbooking.cache.requests` (`Counter`, tag `cache`, `result=hit|miss`)
-  - `busbooking.cache.hit.ratio` (`Gauge` `[0.0, 1.0]`, tag `cache=locations|trip_detail|trip_search|auth_user`)
+  - `busbooking.cache.hit.ratio` (`Gauge` `[0.0, 1.0]`, tag `cache=locations|operators|routes|vehicles|trip_detail|trip_search|auth_user`)
   - `busbooking.cache.evictions` (`Counter`, tag `cache`)
   - `busbooking.cache.fallbacks` (`Counter`, tag `cache`)
   - `busbooking.ratelimit.requests` (`Counter`, tag `endpoint`, `result=allowed|blocked|fallback_allow|fallback_deny`) — do `RedisAuthRequestRateLimiter` của B xuất ra.

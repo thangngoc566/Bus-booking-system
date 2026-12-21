@@ -37,6 +37,15 @@ class ResourceAndManifestTest(unittest.TestCase):
         )
         self.assertEqual(
             classify_process(
+                "java.exe",
+                ["java.exe", "-jar", "target/busbooking-0.0.1-SNAPSHOT.jar"],
+                java_pid=4242,
+                pid=9999,
+            ),
+            "java",
+        )
+        self.assertEqual(
+            classify_process(
                 "java",
                 ["java", "-XX:MaxRAMPercentage=75.0", "-jar", "target/busbooking-0.0.1-SNAPSHOT.jar"],
             ),

@@ -209,6 +209,10 @@ class ReportingAndPrometheusTest(unittest.TestCase):
             "run_seat_consistency_check",
             "scrape_prometheus_metrics",
             "--auth.rate-limit.booking-limit=15",
+            "base64.b64encode",
+            "amazon-corretto-21",
+            "pg_lsclusters",
+            "JAVA_HOME",
         ):
             self.assertIn(token, joined)
 

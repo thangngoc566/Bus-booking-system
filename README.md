@@ -149,7 +149,7 @@ Chi tiết kỹ thuật từng mảng nằm ở [docs/07-db-performance.md](docs
 | Thành viên | Trọng tâm | Trạng thái mã nguồn & Tài liệu |
 |---|---|---|
 | **A** | PostgreSQL (`V17`/`V18`), phân trang domain, `EXPLAIN ANALYZE`, Atomic booking, HikariCP/`lock_timeout`, `docs/07-db-performance.md` | **Đã hoàn tất & merge vào `main`** (PR #16, #20, #21) |
-| **B** | Redis Cache-Aside Decorator (`cache/`), `CurrentUserLoader` cache, `RedisAuthRequestRateLimiter` + `booking-limit`, fallback & `docs/08-redis-cache.md` | **Đã hoàn tất & merge vào `main`** (PR #17, #18, #19, #22) |
+| **B** | Redis Cache-Aside Decorator (`cache/`), `SingleFlightCoalescer`, `RedisFailureCircuit`, `CurrentUserLoader` cache, `RedisAuthRequestRateLimiter` + `booking-limit`, fallback & `docs/08-redis-cache.md` | **Đã hoàn tất & merge vào `main`** (PR #17, #18, #19, #22, #24) |
 | **C** | Actuator/Prometheus, `X-Request-ID`/MDC/masking, Dockerfile/Compose, GitHub Actions CI + Dependabot, 5 bộ test bảo mật, harness Locust + notebook Kaggle 3 mốc, `docs/09-ops-and-cicd.md`, `docs/openapi.json`, `README.md` | **Hoàn tất mã nguồn, test & hạ tầng CI/Load-test; sẵn sàng chạy thực nghiệm Kaggle CPU `M0 -> M1 -> M2`** |
 
 ### Checklist chi tiết theo phân công
@@ -160,8 +160,8 @@ Chi tiết kỹ thuật từng mảng nằm ở [docs/07-db-performance.md](docs
   - [x] Đo thực tế lock contention (6,15×–26,5× nhanh hơn), chỉnh `lock_timeout=3000ms` (`503 LOCK_TIMEOUT`), `maximum-pool-size=12` và hoàn tất bộ test đồng thời 50 user không oversell.
 - **Thành viên B:**
   - [x] Service `redis` trong `compose.yaml`, biến môi trường `.env*.example`, `application.properties` và snippet `redis-server` cho Kaggle CPU.
-  - [x] Decorator Cache-Aside cho địa điểm, tìm chuyến phân trang, chi tiết chuyến (`afterCommit` invalidation) và danh tính xác thực (`CurrentUserLoader` via `UserRepository`), tích hợp `CacheMetricsRecorder`.
-  - [x] Chuyển `AuthRequestRateLimiter` sang Redis Lua script (`RedisAuthRequestRateLimiter`), hỗ trợ `auth.rate-limit.booking-limit`, chính sách fail-open/fail-closed và bộ test `CachingRepositoriesTest`, `RedisAuthRequestRateLimiterTest`, `RedisLiveIntegrationIT`.
+  - [x] Decorator Cache-Aside cho danh mục (`locations`, `operators`, `routes`, `vehicles`), tìm chuyến phân trang, chi tiết chuyến (`afterCommit` invalidation), danh tính xác thực (`CurrentUserLoader` via `UserRepository`), `SingleFlightCoalescer` (chống Stampede), `RedisFailureCircuit` (Circuit Breaker) và tích hợp `CacheMetricsRecorder`.
+  - [x] Chuyển `AuthRequestRateLimiter` sang Redis Lua script (`RedisAuthRequestRateLimiter`), hỗ trợ `auth.rate-limit.booking-limit`, chính sách fail-open/fail-closed và bộ test `CachingRepositoriesTest`, `CatalogCachingRepositoriesTest`, `CacheResilienceAndSingleFlightTest`, `RedisAuthRequestRateLimiterTest`, `RedisRateLimitConcurrencyTest`, `RedisLiveIntegrationIT`.
 - **Thành viên C:**
   - [x] Spring Boot Actuator + Micrometer Prometheus, rule `/actuator/**`, `ObservabilityMetricsConfig` và `CacheMetricsRecorder`.
   - [x] Filter `RequestIdFilter` (`X-Request-ID` / MDC), `HttpAccessLogFilter` và `SensitiveDataMasker` (`logback-spring.xml`).

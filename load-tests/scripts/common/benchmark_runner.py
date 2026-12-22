@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import csv
 import json
 import os
@@ -12,7 +13,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from .manifest_builder import build_manifest, write_manifest
+from .manifest_builder import build_manifest, check_psutil_pin, write_manifest
 from .resource_monitor import MultiProcessResourceMonitor, summarize_samples
 from .seat_consistency import run_seat_consistency_check
 
@@ -384,3 +385,33 @@ def _to_float(raw: Any) -> float:
 
 def _to_int(raw: Any) -> int:
     return int(round(_to_float(raw)))
+
+
+def load_cli_config(config_path: Path | str) -> dict[str, Any]:
+    """Loads a JSON config dict for benchmark_runner CLI execution."""
+    return json.loads(Path(config_path).read_text(encoding="utf-8"))
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="Execute a single warmup+measure benchmark step.")
+    parser.add_argument("--config", required=True, help="Path to JSON file containing run_benchmark_step args")
+    args = parser.parse_args(argv)
+
+    cfg = load_cli_config(args.config)
+    req_path = cfg.get("requirements_path")
+    if req_path:
+        pin = check_psutil_pin(req_path)
+        if not pin["matched"]:
+            raise RuntimeError(f"Subprocess psutil pin mismatch: {pin}")
+
+    summary = run_benchmark_step(**cfg)
+    print(json.dumps({
+        "run_name": summary["run_name"],
+        "rps": summary["aggregated"]["rps"],
+        "p95_ms": summary["aggregated"]["p95_ms"],
+        "summary_json": summary["files"]["summary_json"],
+    }, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

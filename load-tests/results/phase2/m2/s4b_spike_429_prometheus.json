@@ -1,0 +1,54 @@
+{
+  "available": true,
+  "url": "http://127.0.0.1:8085/actuator/prometheus",
+  "status_code": 200,
+  "metrics": {
+    "cache": {
+      "auth_user": {
+        "hits": 62.0,
+        "misses": 6.0,
+        "hit_ratio": 0.911765,
+        "evictions": 0.0,
+        "fallbacks": 0.0
+      },
+      "locations": {
+        "hits": 20.0,
+        "misses": 1.0,
+        "hit_ratio": 0.952381,
+        "evictions": 0.0,
+        "fallbacks": 0.0
+      },
+      "trip_detail": {
+        "hits": 6.0,
+        "misses": 73.0,
+        "hit_ratio": 0.075949,
+        "evictions": 29.0,
+        "fallbacks": 0.0
+      },
+      "trip_search": {
+        "hits": 10.0,
+        "misses": 171.0,
+        "hit_ratio": 0.055249,
+        "evictions": 29.0,
+        "fallbacks": 0.0
+      }
+    },
+    "ratelimit": {
+      "/api/bookings": {
+        "allowed": 15.0,
+        "blocked": 161.0
+      }
+    },
+    "hikaricp": {
+      "active": 0.0,
+      "idle": 6.0,
+      "pending": 0.0,
+      "max": 12.0,
+      "timeout_total": 0.0
+    },
+    "http": {
+      "requests_total": 417.0,
+      "duration_sum_seconds": 13.672363
+    }
+  }
+}

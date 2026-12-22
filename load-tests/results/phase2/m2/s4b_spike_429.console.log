@@ -1,0 +1,33 @@
+[2026-12-21 14:47:48,294] 383c4f34485b/INFO/locust.main: Starting Locust 2.48.0
+[2026-12-21 14:47:48,294] 383c4f34485b/INFO/locust.main: Run time limit set to 20 seconds
+[2026-12-21 14:47:48,295] 383c4f34485b/INFO/locust.runners: Ramping to 5 users at a rate of 5.00 per second
+[2026-12-21 14:47:48,296] 383c4f34485b/INFO/locust.runners: All users spawned: {"MixedWorkloadUser": 5} (5 total users)
+[2026-12-21 14:48:07,339] 383c4f34485b/INFO/locust.main: --run-time limit reached, shutting down
+[2026-12-21 14:48:07,382] 383c4f34485b/INFO/locust.main: Shutting down (exit code 0)
+Type     Name                                                                          # reqs      # fails |    Avg     Min     Max    Med |   req/s  failures/s
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+DELETE   DELETE /api/bookings/{id}                                                         14     0(0.00%) |     29      18     123     22 |    0.74        0.00
+GET      GET /api/locations                                                                21     0(0.00%) |     11       4      93      7 |    1.10        0.00
+GET      GET /api/trips/{id}                                                               79     0(0.00%) |     11       5      34     10 |    4.15        0.00
+GET      GET /api/trips?filtered                                                          181     0(0.00%) |     27       6     185     22 |    9.51        0.00
+GET      GET /api/users/me/bookings                                                        38     0(0.00%) |     12       8      34     11 |    2.00        0.00
+POST     POST /api/bookings                                                                35     0(0.00%) |      5       3      15      4 |    1.84        0.00
+POST     POST /api/bookings [idempotency-first]                                            16     0(0.00%) |      4       3       6      4 |    0.84        0.00
+POST     POST /api/bookings [spike-429]                                                   125     0(0.00%) |     79       7    1373     21 |    6.57        0.00
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+         Aggregated                                                                       509     0(0.00%) |     33       3    1373     16 |   26.73        0.00
+
+Response time percentiles (approximated)
+Type     Name                                                                                  50%    66%    75%    80%    90%    95%    98%    99%  99.9% 99.99%   100% # reqs
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+DELETE   DELETE /api/bookings/{id}                                                              22     25     25     26     31    120    120    120    120    120    120     14
+GET      GET /api/locations                                                                      7      7      7      8      9     12     93     93     93     93     93     21
+GET      GET /api/trips/{id}                                                                    10     11     12     13     16     24     33     34     34     34     34     79
+GET      GET /api/trips?filtered                                                                22     27     31     35     48     58    130    170    185    185    185    181
+GET      GET /api/users/me/bookings                                                             11     12     13     14     18     21     34     34     34     34     34     38
+POST     POST /api/bookings                                                                      4      5      5      6      7     13     15     15     15     15     15     35
+POST     POST /api/bookings [idempotency-first]                                                  4      4      5      5      5      6      6      6      6      6      6     16
+POST     POST /api/bookings [spike-429]                                                         21     24     27     30     76     96   1373   1373   1373   1373   1373    125
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+         Aggregated                                                                             16     21     25     27     38     61    110    190   1373   1373   1373    509
+

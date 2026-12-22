@@ -48,30 +48,59 @@ Trong lúc chờ thực thi trực tiếp notebook 3 mốc trên runtime Kaggle 
 | Tranh chấp 50 luồng × 10 ghế (cold) | 4.279,13 ms wall · p95 = 4.214,54 ms | **161,67 ms wall · p95 = 157,16 ms** | **26,5× nhanh hơn** (10/40/0 lỗi) |
 | Tranh chấp 50 luồng × 10 ghế (warm) | 842,98 ms wall · p95 = 799,98 ms | **137,11 ms wall · p95 = 124,95 ms** | **6,15× nhanh hơn** (10/40/0 lỗi) |
 
-### 3.2. Bảng đối chiếu Kaggle CPU 3 Mốc (`M0 -> M1 -> M2`)
+### 3.2. Kết quả Thực nghiệm Kaggle CPU 3 Mốc (`M0 -> M1 -> M2`)
 
-> **Trạng thái thực thi Kaggle CPU:** Bộ notebook tự động ([`busbooking-kaggle-phase2-benchmark.ipynb`](notebook/busbooking-kaggle-phase2-benchmark.ipynb)), parser metric Prometheus ([`prometheus_snapshot.py`](scripts/common/prometheus_snapshot.py)), sinh biểu đồ ([`chart_generator.py`](scripts/common/chart_generator.py)) và trình tổng hợp báo cáo ([`report_compiler.py`](scripts/common/report_compiler.py)) đã hoàn thiện và pass toàn bộ unit test cục bộ. Các ô **`M0 (20k)`**, **`M1`** và **`M2`** dưới đây được giữ ở trạng thái **Pending Kaggle CPU run** để tránh điền số ước lượng thiếu kiểm chứng.
+> **Trạng thái thực thi Kaggle CPU:** **ĐÃ HOÀN TẤT** cả 3 mốc độc lập trên cùng cấu hình Kaggle CPU (`Intel(R) Xeon(R) CPU @ 2.20GHz`, 4 vCPU logic, 31,35 GiB RAM, Ubuntu 24.04, Java `21.0.12.1`, PostgreSQL `16.16`, Redis `7.0.15`, Locust `2.48.0`, **`psutil==7.2.2` khớp 100%**). Toàn bộ `34/34` lượt chạy đều đạt **`CSV = Console: PASS`**, **`Inconsistent Trips = 0`**, và log server không rò rỉ JWT hay mật khẩu. Xem báo cáo sinh tự động đầy đủ tại [`results/phase2/comparison_report.md`](results/phase2/comparison_report.md).
 
-| Kịch bản & Mức tải | M0 (Pha 1 Ref — 20k) | M1 (A Only, Redis OFF) | M2 (A + B, Redis ON) | CSV = Console Parity | Inconsistent Trips |
-|---|---:|---:|---:|:---:|---:|
-| Scenario 1 — GET Read (20u, Parity) | *Pending Kaggle CPU run* | *Pending Kaggle CPU run* | *Pending Kaggle CPU run* | Kiểm tự động | — |
-| Scenario 1 — POST Booking (20u, Clean Partition B) | *Pending Kaggle CPU run* | *Pending Kaggle CPU run* | *Pending Kaggle CPU run* | Kiểm tự động | Yêu cầu `0` |
-| Scenario 2 — Read Saturation (20u / 40u / 60u) | *Pending Kaggle CPU run* | *Pending Kaggle CPU run* | *Pending Kaggle CPU run* | Kiểm tự động | — |
-| Scenario 3 — Last-Seat Contention (50u / 100u) | *Pending Kaggle CPU run* | *Pending Kaggle CPU run* | *Pending Kaggle CPU run* | Kiểm tự động | Yêu cầu `0` |
-| Scenario 4 — Mixed 80/20 + Idempotency Replay (40u) | *Pending Kaggle CPU run* | *Pending Kaggle CPU run* | *Pending Kaggle CPU run* | Kiểm tự động | Yêu cầu `0` |
-| Scenario 4B — Spike Rate Limit (`booking-limit=15`) | N/A (không có ở Pha 1) | — | *Pending Kaggle CPU run* (`429 + Retry-After`) | Kiểm tự động | Yêu cầu `0` |
+#### A. Bảng đối chiếu Throughput, Độ trễ, Tài nguyên & Toàn vẹn dữ liệu
 
-### 3.3. Hướng dẫn chạy & tự động điền bảng/biểu đồ sau khi chạy Kaggle CPU
+| Kịch bản & Mức tải | M0 RPS (Pha 1, 20k) | M1 RPS (DB/SQL — A) | M2 RPS (+Redis — A+B) | Tăng tốc M0→M2 | p95 M0 → M1 → M2 (ms) | PG CPU M0 → M1 → M2 (%) | Stack RAM M0 → M2 (MiB) | Inconsistent Trips |
+|---|---:|---:|---:|---:|---|---|---|---:|
+| `s1_read_u1` (1u) | 1,35 | 2,43 | **2,59** | **1,92×** | 350 → 22 → **10** | 12,64 → 1,27 → **0,02** | 1.083 → 967 | — |
+| `s1_read_u5` (5u) | 4,94 | 12,06 | **12,31** | **2,49×** | 920 → 18 → **6** | 63,78 → 6,59 → **0,16** | 1.497 → 1.051 | — |
+| `s1_read_u10` (10u) | 4,18 | 24,24 | **24,48** | **5,85×** | 3.100 → 16 → **5** | 63,06 → 12,59 → **0,10** | 2.284 → 1.072 | — |
+| `s1_read_u20` (20u, Parity) | 4,49 | 47,52 | **48,64** | **10,84×** | 5.700 → 16 → **4** (-99,9%) | 66,51 → 26,32 → **0,19** | 2.308 → **1.093** (-52,6%) | — |
+| `s1_booking_u20` (20u, Booking) | 48,17 | 48,17 | **48,24** | 1,00× *(chạm trần `wait_time`)* | 11 → 10 → **10** | 7,21 → 5,11 → **3,98** *(Java CPU 37,4→26,2%)* | 2.234 → **1.222** (-45,3%) | **0** |
+| `s2_read_u20` (20u) | 24,97 | 340,00 | **359,50** | **14,40×** | 3.100 → 16 → **8** (-99,7%) | 64,17 → 66,07 → **3,84** | 2.459 → 1.448 | — |
+| `s2_read_u40` (40u) | 30,23 | 528,50 | **615,50** | **20,36×** | 3.100 → 39 → **19** (-99,4%) | 70,62 → 113,96 → **3,59** | 2.482 → 1.478 | — |
+| `s2_read_u60` (60u, Max RPS) | 29,32 | 550,08 | **669,82** | **22,85×** *(+21,8% M1→M2)* | 4.100 → 65 → **40** (-99,0%) | 70,07 → 119,92 → **3,86** *(-31× vs M1)* | 2.493 → **1.493** (-40,1%) | — |
+| `s3_contention_10seats_u50` | 452,85 | 448,66 | **451,56** | 1,00× | 16 → 22 → 20 | 42,46 → 37,83 → **28,27** | 1.550 → 1.601 | **0** |
+| `s3_contention_5seats_u100` | 628,77 | 634,64 | **654,99** | 1,04× | 64 → 59 → **57** | 60,07 → 53,16 → **41,42** | 1.525 → 1.640 | **0** |
+| `s4_mixed_u40` (80% R / 20% W) | 189,20 | 196,10 | **196,46** | 1,04× | 27 → **9** → **11** (-59,3%) | 70,97 → 26,98 → **22,59** | 1.641 → 1.824 | **0** |
+| `s4b_spike_429` (`booking-limit=15`) | N/A | N/A | **26,73** | — | p95 = **61** | **6,62** *(Redis 0,55%)* | 1.108 | **0** |
 
-1. Mở [`notebook/busbooking-kaggle-phase2-benchmark.ipynb`](notebook/busbooking-kaggle-phase2-benchmark.ipynb) trên **Kaggle Notebook (CPU, tắt GPU, bật Internet để `pip`/`git`)**.
-2. Chạy lần lượt 3 phiên với biến cấu hình đầu notebook `MILESTONE = "m0"`, `MILESTONE = "m1"`, `MILESTONE = "m2"` và giải nén 3 file `.zip` xuất ra vào:
-   - `load-tests/results/phase2/m0/`
-   - `load-tests/results/phase2/m1/`
-   - `load-tests/results/phase2/m2/`
-3. Tại thư mục gốc repository, chạy một lệnh duy nhất để sinh trọn bộ biểu đồ PNG (`throughput_comparison.png`, `latency_p95_comparison.png`, `resource_cpu_ram_comparison.png`, `cache_hit_ratio_m2.png`) và báo cáo Markdown đối chiếu:
+#### B. Kết quả Cache Hit Ratio (`/actuator/prometheus` tại M2), Idempotency & Rate Limit 429
+
+| Hạng mục đo kiểm | M0 | M1 (Redis OFF) | M2 (Redis ON) | Ý nghĩa kiến trúc |
+|---|---|---|---|---|
+| **Tỷ lệ Hit Cache Read Saturation (`s2_read_u60`)** | N/A | Tắt cache | `locations`: **99,98%** · `auth_user`: **99,84%** · `trip_search`: **95,01%** · `trip_detail`: **94,60%** · Fallbacks: `0` | Redis gánh phần lớn tải đọc lặp lại, kéo PG CPU từ 119,92% xuống **3,86%**. |
+| **Tỷ lệ Hit Cache Mixed 80/20 (`s4_mixed_u40`)** | N/A | Tắt cache | `auth_user`: **99,76%** (81.826/197) · `locations`: **99,97%** · `trip_detail`: **93,34%** (`10.363` eviction `afterCommit`) · `trip_search`: **87,86%** | `afterCommit` eviction tự xóa cache trip ngay khi đặt/hủy vé; Auth cache phục vụ ~82k lượt JWT chỉ với 197 DB miss. |
+| **Idempotency-Key (`s4_mixed_u40`)** | **428 lỗi tạo trùng** (`idempotency_mismatch`) | **441/441 khớp** (`Idempotency-Replayed: true`) | **429/429 khớp** (`Idempotency-Replayed: true`) | Triệt tiêu hoàn toàn nguy cơ trừ ghế 2 lần khi client retry. |
+| **Spike Rate Limit (`s4b_spike_429`)** | N/A | N/A (`0`) | Prometheus `allowed = 15`, `blocked = 161` (**HTTP 429** + `Retry-After`) | Bảo vệ luồng đặt vé dưới tải spike bằng Redis Lua Fixed Window. |
+
+> **Giải thích kết quả:**
+> - Trên `s1_read_*` và `s2_read_*`, `M0` sập hiệu năng nặng khi dataset tăng lên 20.000 trips (`Seq Scan` + `:skipX` + không phân trang đẩy `p95` lên `3,1–5,7 giây`, nghẽn ~29 RPS dù Java CPU chạm ~180–196%). Nhờ V17 index + JPA Specification + phân trang (`M1`), throughput nhảy vọt **10,6×–18,8×**; sau đó bật Redis Cache (`M2`) đẩy tiếp lên **669,82 RPS** (`22,85×` vs M0) đồng thời giải phóng CPU PostgreSQL xuống **3,86%**.
+> - Trên `s1_booking_u20`, `wait_time` cố định `0,2–0,6s` giới hạn nhịp gọi tối đa của 20 user ở ~48 RPS ở cả 3 mốc, nhưng tối ưu của A & B vẫn cắt **Java CPU -29,8%** (`37,38% → 26,23%`), **PG CPU -44,8%** (`7,21% → 3,98%`) và **RAM stack -45,3%** (`2.234 → 1.222 MiB`).
+> - Trên `s3_contention_5seats_u100`, 100 user tranh 1.250 ghế tiêu thụ hết phần lớn ghế ngay trong pha warm-up 10s nên trong 60s đo kiểm chứng khả năng xử lý ~655 req/s trả `409 INSUFFICIENT_SEATS` an toàn với `trips_with_incorrect_seat_balance = 0`.
+
+#### C. Biểu đồ so sánh `M0 -> M1 -> M2` (Kaggle CPU)
+
+![So sánh Throughput RPS](results/phase2/charts/throughput_comparison.png)
+
+![So sánh Độ trễ p95 (Log Scale)](results/phase2/charts/latency_p95_comparison.png)
+
+![So sánh CPU & RAM đa tiến trình](results/phase2/charts/resource_cpu_ram_comparison.png)
+
+![Tỷ lệ Hit Redis Cache trên M2](results/phase2/charts/cache_hit_ratio_m2.png)
+
+### 3.3. Tái lập hoặc cập nhật bảng & biểu đồ
+
+1. Chạy [`notebook/busbooking-kaggle-phase2-benchmark.ipynb`](notebook/busbooking-kaggle-phase2-benchmark.ipynb) trên **Kaggle Notebook (CPU)** cho 3 mốc `MILESTONE = "m0"`, `"m1"`, `"m2"` và giải nén vào `load-tests/results/phase2/{m0,m1,m2}/`.
+2. Chạy lệnh sau tại thư mục gốc repository để tái sinh toàn bộ báo cáo và 4 biểu đồ PNG:
 
 ```powershell
-python load-tests/scripts/common/report_compiler.py --results-dir load-tests/results/phase2 --output load-tests/results/phase2/comparison_report.md --generate-charts
+$env:PYTHONPATH = "load-tests/scripts"
+python -m common.report_compiler --results-dir load-tests/results/phase2 --output load-tests/results/phase2/comparison_report.md --generate-charts
 ```
 
 ---

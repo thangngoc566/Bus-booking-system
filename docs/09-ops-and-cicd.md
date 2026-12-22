@@ -33,9 +33,9 @@
   - Gắn common tag `application=${spring.application.name:busbooking}` lên toàn bộ `MeterRegistry`.
   - Giới hạn số nhãn `uri` tối đa `MAX_HTTP_URI_TAGS = 100` trên `http.server.requests` bằng `MeterFilter.maximumAllowableTags(..., MeterFilter.deny())` để chống bùng nổ cardinality từ URL lạ/404.
   - Bật histogram phân vị & các mốc SLO (`25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2s, 5s`) cho `http.server.requests`.
-- **`CacheMetricsRecorder` (tích hợp trực tiếp với gói `cache/` và `security/ratelimit/` của Thành viên B)**:
+- **`CacheMetricsRecorder` (tích hợp trực tiếp với gói `cache/` và `security/ratelimit/` của Thành viên B, gồm cả PR #24 bổ sung catalog decorators, `SingleFlightCoalescer` và `RedisFailureCircuit`):**
   - `busbooking.cache.requests` (`Counter`, tag `cache`, `result=hit|miss`)
-  - `busbooking.cache.hit.ratio` (`Gauge` `[0.0, 1.0]`, tag `cache=locations|trip_detail|trip_search|auth_user`)
+  - `busbooking.cache.hit.ratio` (`Gauge` `[0.0, 1.0]`, tag `cache=locations|operators|routes|vehicles|trip_detail|trip_search|auth_user`)
   - `busbooking.cache.evictions` (`Counter`, tag `cache`)
   - `busbooking.cache.fallbacks` (`Counter`, tag `cache`)
   - `busbooking.ratelimit.requests` (`Counter`, tag `endpoint`, `result=allowed|blocked|fallback_allow|fallback_deny`) — do `RedisAuthRequestRateLimiter` của B xuất ra.
@@ -128,4 +128,4 @@ Khắc phục triệt để toàn bộ 6 hạn chế của Pha 1 bằng gói cô
 - **ADR-C4 — Mở rộng CORS allowlist cho `Idempotency-Key`, `Idempotency-Replayed`, `X-Request-ID`:**
   - *Quyết định:* Cập nhật `SecurityConfig.java` theo bàn giao Mục 8 của Thành viên A để trình duyệt cross-origin gửi được khóa idempotency và đọc được cờ phát lại / mã truy vết lỗi, trong khi vẫn giữ danh sách `CORS_ALLOWED_ORIGINS` chặt không wildcard.
 - **ADR-C5 — Chỉ ghi nhận số liệu Kaggle CPU thực đo được sau khi chạy trực tiếp trên Kaggle:**
-  - *Quyết định:* Toàn bộ bảng đối chiếu tại `load-tests/README.md` tách bạch rạch ròi giữa số liệu đã thực đo (Pha 1 baseline trên Kaggle & micro-benchmark PostgreSQL 16 của Thành viên A) với các ô `M0 (20k)` / `M1` / `M2` đang chờ chạy notebook thực tế trên Kaggle CPU — tuyệt đối không suy đoán hay điền số giả.
+  - *Quyết định:* Không ước lượng hay điền số giả; chỉ hoàn tất bảng đối chiếu và biểu đồ tại `load-tests/README.md` sau khi chạy trọn vẹn cả 3 mốc `M0`, `M1`, `M2` trên cùng cấu hình Kaggle CPU (Intel Xeon @ 2.20 GHz, 4 vCPU, `psutil==7.2.2`) và lưu đầy đủ CSV/JSON/manifest gốc vào `load-tests/results/phase2/`. Trạng thái hiện tại: **đã thực nghiệm xong 3 mốc**, đạt 22,85× RPS ở Read Saturation 60u (`29,32 -> 669,82 RPS`), giảm PG CPU 31× (`119,92% -> 3,86%`), `34/34` CSV=Console parity và `0` lỗi cân bằng ghế.

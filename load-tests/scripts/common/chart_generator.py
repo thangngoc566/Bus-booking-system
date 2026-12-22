@@ -71,44 +71,50 @@ def _grouped_bar_chart(
     title: str,
     output_path: Path,
     annotate_p99: bool = False,
+    log_scale: bool = False,
 ) -> Path:
     present_milestones = [m for m in MILESTONE_ORDER if m in summaries]
     width = 0.72 / max(1, len(present_milestones))
     x_positions = list(range(len(run_names)))
 
-    fig, ax = plt.subplots(figsize=(max(8.5, len(run_names) * 1.45), 5.2))
+    fig, ax = plt.subplots(figsize=(max(9.5, len(run_names) * 1.55), 5.4))
     for idx, milestone in enumerate(present_milestones):
         offsets = [x + (idx - (len(present_milestones) - 1) / 2.0) * width for x in x_positions]
         values = [metric_fn(summaries[milestone].get(run, {})) for run in run_names]
         bars = ax.bar(
             offsets,
             values,
-            width=width * 0.92,
+            width=width * 0.90,
             label=MILESTONE_LABELS.get(milestone, milestone.upper()),
             color=MILESTONE_COLORS.get(milestone, "#334155"),
         )
         for bar, val, run in zip(bars, values, run_names):
             if val <= 0:
                 continue
-            label_text = f"{val:.1f}"
+            label_text = f"{val:.0f}" if (log_scale or val >= 100) else f"{val:.1f}"
             if annotate_p99:
                 p99 = (summaries[milestone].get(run, {}).get("aggregated") or {}).get("p99_ms")
                 if isinstance(p99, (int, float)) and p99 > 0:
                     label_text = f"{val:.0f}\n(p99:{p99:.0f})"
             ax.text(
                 bar.get_x() + bar.get_width() / 2.0,
-                bar.get_height(),
+                bar.get_height() * (1.06 if log_scale else 1.01),
                 label_text,
                 ha="center",
                 va="bottom",
-                fontsize=7.5,
+                fontsize=7.2,
+                rotation=35 if log_scale else 0,
             )
+
+    if log_scale:
+        ax.set_yscale("log")
+        ax.set_ylim(bottom=1.0, top=max(10.0, ax.get_ylim()[1] * 2.2))
 
     ax.set_xticks(x_positions)
     ax.set_xticklabels(run_names, rotation=22, ha="right", fontsize=8.5)
     ax.set_ylabel(ylabel)
     ax.set_title(title)
-    ax.grid(axis="y", linestyle="--", alpha=0.35)
+    ax.grid(axis="y", which="both" if log_scale else "major", linestyle="--", alpha=0.35)
     ax.legend(frameon=False)
     fig.tight_layout()
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -196,7 +202,8 @@ def _cache_hit_ratio_chart(
     output_path: Path,
 ) -> Path | None:
     m2_runs = summaries.get("m2", {})
-    aggregated_caches: dict[str, list[float]] = {}
+    weighted_totals: dict[str, list[float]] = {}
+    fallback_ratios: dict[str, list[float]] = {}
     for run_data in m2_runs.values():
         prom = run_data.get("prometheus") or {}
         if not prom.get("available"):
@@ -206,27 +213,37 @@ def _cache_hit_ratio_chart(
             hits = float(stats.get("hits") or 0.0)
             misses = float(stats.get("misses") or 0.0)
             ratio = float(stats.get("hit_ratio") or 0.0)
-            if hits + misses > 0 or ratio > 0:
-                aggregated_caches.setdefault(cache_name, []).append(ratio * 100.0)
+            if hits + misses > 0:
+                bucket = weighted_totals.setdefault(cache_name, [0.0, 0.0])
+                bucket[0] += hits
+                bucket[1] += hits + misses
+            elif ratio > 0:
+                fallback_ratios.setdefault(cache_name, []).append(ratio * 100.0)
 
-    if not aggregated_caches:
+    if not weighted_totals and not fallback_ratios:
         return None
 
-    names = sorted(aggregated_caches)
-    avg_ratios = [round(sum(aggregated_caches[n]) / len(aggregated_caches[n]), 2) for n in names]
+    names = sorted(set(weighted_totals) | set(fallback_ratios))
+    avg_ratios = []
+    for name in names:
+        if name in weighted_totals and weighted_totals[name][1] > 0:
+            avg_ratios.append(round((weighted_totals[name][0] / weighted_totals[name][1]) * 100.0, 2))
+        else:
+            vals = fallback_ratios[name]
+            avg_ratios.append(round(sum(vals) / len(vals), 2))
 
-    fig, ax = plt.subplots(figsize=(7.5, 4.2))
+    fig, ax = plt.subplots(figsize=(7.8, 4.3))
     bars = ax.barh(names, avg_ratios, color="#059669", height=0.55)
     for bar, ratio in zip(bars, avg_ratios):
         ax.text(
-            min(ratio + 1.0, 99.0),
+            min(ratio + 1.0, 100.5),
             bar.get_y() + bar.get_height() / 2.0,
-            f"{ratio:.1f}%",
+            f"{ratio:.2f}%",
             va="center",
             fontsize=9,
         )
-    ax.set_xlim(0, 108)
-    ax.set_xlabel("Cache Hit Ratio (%)")
+    ax.set_xlim(0, 112)
+    ax.set_xlabel("Weighted Cache Hit Ratio (%)")
     ax.set_title("M2 Redis Cache Hit Ratio by Namespace (/actuator/prometheus)")
     ax.grid(axis="x", linestyle="--", alpha=0.35)
     fig.tight_layout()
@@ -262,10 +279,11 @@ def generate_comparison_charts(
             summaries=summaries,
             run_names=run_names,
             metric_fn=lambda run: float((run.get("aggregated") or {}).get("p95_ms") or 0.0),
-            ylabel="p95 Latency (ms)",
-            title="Phase 2 Benchmark: p95 Response Time (ms) Across M0 -> M1 -> M2",
+            ylabel="p95 Latency (ms, log scale)",
+            title="Phase 2 Benchmark: p95 Response Time (ms, Log Scale) Across M0 -> M1 -> M2",
             output_path=out_dir / "latency_p95_comparison.png",
-            annotate_p99=True,
+            annotate_p99=False,
+            log_scale=True,
         )
     )
     generated.append(_resource_chart(summaries, run_names, out_dir / "resource_cpu_ram_comparison.png"))

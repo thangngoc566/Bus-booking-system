@@ -1,0 +1,110 @@
+{
+  "milestone": "m0",
+  "scenario": "scenario_1_baseline_booking",
+  "run_name": "s1_booking_u20",
+  "users": 20,
+  "warmup_seconds": 20,
+  "measure_seconds": 60,
+  "canonical_source": "final_locust_stats_csv",
+  "aggregated": {
+    "type": "",
+    "name": "Aggregated",
+    "request_count": 2847,
+    "failure_count": 0,
+    "error_rate_percent": 0.0,
+    "rps": 48.1678,
+    "failures_per_sec": 0.0,
+    "avg_ms": 8.27,
+    "min_ms": 5.59,
+    "max_ms": 56.34,
+    "p50_ms": 8.0,
+    "p95_ms": 11.0,
+    "p99_ms": 16.0,
+    "p999_ms": 48.0
+  },
+  "endpoints": [
+    {
+      "type": "POST",
+      "name": "POST /api/bookings",
+      "request_count": 2847,
+      "failure_count": 0,
+      "error_rate_percent": 0.0,
+      "rps": 48.1678,
+      "failures_per_sec": 0.0,
+      "avg_ms": 8.27,
+      "min_ms": 5.59,
+      "max_ms": 56.34,
+      "p50_ms": 8.0,
+      "p95_ms": 11.0,
+      "p99_ms": 16.0,
+      "p999_ms": 48.0
+    }
+  ],
+  "csv_console_parity": {
+    "canonical_source": "final_locust_stats_csv",
+    "console_available": true,
+    "matched": true,
+    "request_delta": 0,
+    "failure_delta": 0,
+    "rps_delta": -0.0022,
+    "csv_requests": 2847,
+    "console_requests": 2847,
+    "csv_rps": 48.1678,
+    "console_rps": 48.17
+  },
+  "resource_summary": {
+    "phase": "measure",
+    "sample_count": 63,
+    "ram_unit": "MiB",
+    "groups": {
+      "java": {
+        "avg_cpu_percent": 37.38,
+        "max_cpu_percent": 90.3,
+        "avg_ram_mib": 1517.52,
+        "max_ram_mib": 1761.48
+      },
+      "postgres": {
+        "avg_cpu_percent": 7.21,
+        "max_cpu_percent": 13.0,
+        "avg_ram_mib": 467.99,
+        "max_ram_mib": 478.05
+      },
+      "redis": {
+        "avg_cpu_percent": 0.0,
+        "max_cpu_percent": 0.0,
+        "avg_ram_mib": 0.0,
+        "max_ram_mib": 0.0
+      },
+      "locust": {
+        "avg_cpu_percent": 12.7,
+        "max_cpu_percent": 117.3,
+        "avg_ram_mib": 93.58,
+        "max_ram_mib": 98.56
+      },
+      "total_stack": {
+        "avg_cpu_percent": 44.58,
+        "max_cpu_percent": 101.3,
+        "avg_ram_mib": 1985.51,
+        "max_ram_mib": 2234.43
+      }
+    },
+    "host": {
+      "avg_cpu_percent": 16.29,
+      "max_cpu_percent": 34.4,
+      "max_ram_used_mib": 3642.88
+    }
+  },
+  "seat_consistency": {
+    "trips_with_incorrect_seat_balance": 0,
+    "passed": true,
+    "sql_file": "/kaggle/working/harness/load-tests/scripts/common/seat_consistency.sql",
+    "sql_sha256": "bb3e5d714773419ddaf2b496d25b963fbd3b63fd9bf8833fdeddaf77eab6587a",
+    "output_file": "/kaggle/working/results/phase2/m0/s1_booking_u20_seat_consistency.txt"
+  },
+  "files": {
+    "stats_csv": "/kaggle/working/results/phase2/m0/s1_booking_u20_stats.csv",
+    "console_log": "/kaggle/working/results/phase2/m0/s1_booking_u20.console.log",
+    "resources_raw_csv": "/kaggle/working/results/phase2/m0/s1_booking_u20_resources_raw.csv",
+    "manifest_json": "/kaggle/working/results/phase2/m0/s1_booking_u20_manifest.json"
+  }
+}

@@ -1,0 +1,89 @@
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.0.8)
+
+2026-12-21T14:51:58.533Z INFO  [busbooking] [main] [requestId=none] c.e.busbooking.BusBookingApplication - Starting BusBookingApplication v0.0.1-SNAPSHOT using Java 21.0.12.1 with PID 5592 (/kaggle/working/Bus-booking-system/target/busbooking-0.0.1-SNAPSHOT.jar started by root in /kaggle/working)
+2026-12-21T14:51:58.554Z INFO  [busbooking] [main] [requestId=none] c.e.busbooking.BusBookingApplication - The following 1 profile is active: "dev"
+2026-12-21T14:51:59.445Z INFO  [busbooking] [background-preinit] [requestId=none] o.h.validator.internal.util.Version - HV000001: Hibernate Validator 9.0.1.Final
+2026-12-21T14:52:00.875Z INFO  [busbooking] [main] [requestId=none] o.s.d.r.c.RepositoryConfigurationDelegate - Multiple Spring Data modules found, entering strict repository configuration mode
+2026-12-21T14:52:00.879Z INFO  [busbooking] [main] [requestId=none] o.s.d.r.c.RepositoryConfigurationDelegate - Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-12-21T14:52:01.261Z INFO  [busbooking] [main] [requestId=none] o.s.d.r.c.RepositoryConfigurationDelegate - Finished Spring Data repository scanning in 364 ms. Found 8 JPA repository interfaces.
+2026-12-21T14:52:01.401Z INFO  [busbooking] [main] [requestId=none] o.s.d.r.c.RepositoryConfigurationDelegate - Multiple Spring Data modules found, entering strict repository configuration mode
+2026-12-21T14:52:01.404Z INFO  [busbooking] [main] [requestId=none] o.s.d.r.c.RepositoryConfigurationDelegate - Bootstrapping Spring Data Redis repositories in DEFAULT mode.
+2026-12-21T14:52:01.438Z INFO  [busbooking] [main] [requestId=none] o.s.d.r.c.RepositoryConfigurationExtensionSupport - Spring Data Redis - Could not safely identify store assignment for repository candidate interface com.example.busbooking.data.repository.SpringDataBookingRepository; If you want this repository to be a Redis repository, consider annotating your entities with one of these annotations: org.springframework.data.redis.core.RedisHash (preferred), or consider extending one of the following types with your repository: org.springframework.data.keyvalue.repository.KeyValueRepository
+2026-12-21T14:52:01.441Z INFO  [busbooking] [main] [requestId=none] o.s.d.r.c.RepositoryConfigurationExtensionSupport - Spring Data Redis - Could not safely identify store assignment for repository candidate interface com.example.busbooking.data.repository.SpringDataBusOperatorRepository; If you want this repository to be a Redis repository, consider annotating your entities with one of these annotations: org.springframework.data.redis.core.RedisHash (preferred), or consider extending one of the following types with your repository: org.springframework.data.keyvalue.repository.KeyValueRepository
+2026-12-21T14:52:01.444Z INFO  [busbooking] [main] [requestId=none] o.s.d.r.c.RepositoryConfigurationExtensionSupport - Spring Data Redis - Could not safely identify store assignment for repository candidate interface com.example.busbooking.data.repository.SpringDataLocationRepository; If you want this repository to be a Redis repository, consider annotating your entities with one of these annotations: org.springframework.data.redis.core.RedisHash (preferred), or consider extending one of the following types with your repository: org.springframework.data.keyvalue.repository.KeyValueRepository
+2026-12-21T14:52:01.446Z INFO  [busbooking] [main] [requestId=none] o.s.d.r.c.RepositoryConfigurationExtensionSupport - Spring Data Redis - Could not safely identify store assignment for repository candidate interface com.example.busbooking.data.repository.SpringDataRoleRepository; If you want this repository to be a Redis repository, consider annotating your entities with one of these annotations: org.springframework.data.redis.core.RedisHash (preferred), or consider extending one of the following types with your repository: org.springframework.data.keyvalue.repository.KeyValueRepository
+2026-12-21T14:52:01.448Z INFO  [busbooking] [main] [requestId=none] o.s.d.r.c.RepositoryConfigurationExtensionSupport - Spring Data Redis - Could not safely identify store assignment for repository candidate interface com.example.busbooking.data.repository.SpringDataRouteRepository; If you want this repository to be a Redis repository, consider annotating your entities with one of these annotations: org.springframework.data.redis.core.RedisHash (preferred), or consider extending one of the following types with your repository: org.springframework.data.keyvalue.repository.KeyValueRepository
+2026-12-21T14:52:01.450Z INFO  [busbooking] [main] [requestId=none] o.s.d.r.c.RepositoryConfigurationExtensionSupport - Spring Data Redis - Could not safely identify store assignment for repository candidate interface com.example.busbooking.data.repository.SpringDataTripRepository; If you want this repository to be a Redis repository, consider annotating your entities with one of these annotations: org.springframework.data.redis.core.RedisHash (preferred), or consider extending one of the following types with your repository: org.springframework.data.keyvalue.repository.KeyValueRepository
+2026-12-21T14:52:01.453Z INFO  [busbooking] [main] [requestId=none] o.s.d.r.c.RepositoryConfigurationExtensionSupport - Spring Data Redis - Could not safely identify store assignment for repository candidate interface com.example.busbooking.data.repository.SpringDataUserRepository; If you want this repository to be a Redis repository, consider annotating your entities with one of these annotations: org.springframework.data.redis.core.RedisHash (preferred), or consider extending one of the following types with your repository: org.springframework.data.keyvalue.repository.KeyValueRepository
+2026-12-21T14:52:01.455Z INFO  [busbooking] [main] [requestId=none] o.s.d.r.c.RepositoryConfigurationExtensionSupport - Spring Data Redis - Could not safely identify store assignment for repository candidate interface com.example.busbooking.data.repository.SpringDataVehicleRepository; If you want this repository to be a Redis repository, consider annotating your entities with one of these annotations: org.springframework.data.redis.core.RedisHash (preferred), or consider extending one of the following types with your repository: org.springframework.data.keyvalue.repository.KeyValueRepository
+2026-12-21T14:52:01.457Z INFO  [busbooking] [main] [requestId=none] o.s.d.r.c.RepositoryConfigurationDelegate - Finished Spring Data repository scanning in 32 ms. Found 0 Redis repository interfaces.
+2026-12-21T14:52:02.557Z INFO  [busbooking] [main] [requestId=none] o.s.boot.tomcat.TomcatWebServer - Tomcat initialized with port 8085 (http)
+2026-12-21T14:52:02.573Z INFO  [busbooking] [main] [requestId=none] o.a.coyote.http11.Http11NioProtocol - Initializing ProtocolHandler ["http-nio-8085"]
+2026-12-21T14:52:02.576Z INFO  [busbooking] [main] [requestId=none] o.a.catalina.core.StandardService - Starting service [Tomcat]
+2026-12-21T14:52:02.576Z INFO  [busbooking] [main] [requestId=none] o.a.catalina.core.StandardEngine - Starting Servlet engine: [Apache Tomcat/11.0.24]
+2026-12-21T14:52:02.614Z INFO  [busbooking] [main] [requestId=none] o.s.b.w.c.s.WebApplicationContextInitializer - Root WebApplicationContext: initialization completed in 3934 ms
+2026-12-21T14:52:03.204Z INFO  [busbooking] [main] [requestId=none] com.zaxxer.hikari.HikariDataSource - HikariPool-1 - Starting...
+2026-12-21T14:52:03.719Z INFO  [busbooking] [main] [requestId=none] com.zaxxer.hikari.pool.HikariPool - HikariPool-1 - Added connection org.postgresql.jdbc.PgConnection@119f072c
+2026-12-21T14:52:03.721Z INFO  [busbooking] [main] [requestId=none] com.zaxxer.hikari.HikariDataSource - HikariPool-1 - Start completed.
+2026-12-21T14:52:03.762Z INFO  [busbooking] [main] [requestId=none] org.flywaydb.core.FlywayExecutor - Database: jdbc:postgresql://127.0.0.1:5432/busbooking_bench (PostgreSQL 16.16)
+2026-12-21T14:52:03.827Z INFO  [busbooking] [main] [requestId=none] o.f.c.i.s.JdbcTableSchemaHistory - Schema history table "public"."flyway_schema_history" does not exist yet
+2026-12-21T14:52:03.833Z INFO  [busbooking] [main] [requestId=none] o.f.core.internal.command.DbValidate - Successfully validated 18 migrations (execution time 00:00.035s)
+2026-12-21T14:52:03.855Z INFO  [busbooking] [main] [requestId=none] o.f.c.i.s.JdbcTableSchemaHistory - Creating Schema History table "public"."flyway_schema_history" ...
+2026-12-21T14:52:03.955Z INFO  [busbooking] [main] [requestId=none] o.f.core.internal.command.DbMigrate - Current version of schema "public": << Empty Schema >>
+2026-12-21T14:52:03.968Z INFO  [busbooking] [main] [requestId=none] o.f.core.internal.command.DbMigrate - Migrating schema "public" to version "1 - create roles"
+2026-12-21T14:52:04.049Z INFO  [busbooking] [main] [requestId=none] o.f.core.internal.command.DbMigrate - Migrating schema "public" to version "2 - create users"
+2026-12-21T14:52:04.128Z INFO  [busbooking] [main] [requestId=none] o.f.core.internal.command.DbMigrate - Migrating schema "public" to version "3 - create bus operators"
+2026-12-21T14:52:04.192Z INFO  [busbooking] [main] [requestId=none] o.f.core.internal.command.DbMigrate - Migrating schema "public" to version "4 - create locations"
+2026-12-21T14:52:04.231Z INFO  [busbooking] [main] [requestId=none] o.f.core.internal.command.DbMigrate - Migrating schema "public" to version "5 - create vehicles"
+2026-12-21T14:52:04.272Z INFO  [busbooking] [main] [requestId=none] o.f.core.internal.command.DbMigrate - Migrating schema "public" to version "6 - create routes"
+2026-12-21T14:52:04.307Z INFO  [busbooking] [main] [requestId=none] o.f.core.internal.command.DbMigrate - Migrating schema "public" to version "7 - create trips"
+2026-12-21T14:52:04.342Z INFO  [busbooking] [main] [requestId=none] o.f.core.internal.command.DbMigrate - Migrating schema "public" to version "8 - create bookings"
+2026-12-21T14:52:04.390Z INFO  [busbooking] [main] [requestId=none] o.f.core.internal.command.DbMigrate - Migrating schema "public" to version "9 - create email verifications"
+2026-12-21T14:52:04.428Z INFO  [busbooking] [main] [requestId=none] o.f.core.internal.command.DbMigrate - Migrating schema "public" to version "10 - add email verification"
+2026-12-21T14:52:04.453Z INFO  [busbooking] [main] [requestId=none] o.f.core.internal.command.DbMigrate - Migrating schema "public" to version "11 - add single super admin"
+2026-12-21T14:52:04.491Z INFO  [busbooking] [main] [requestId=none] o.f.core.internal.command.DbMigrate - Migrating schema "public" to version "12 - normalize locations"
+2026-12-21T14:52:04.535Z INFO  [busbooking] [main] [requestId=none] o.f.core.internal.command.DbMigrate - Migrating schema "public" to version "13 - normalize bus operators"
+2026-12-21T14:52:04.572Z INFO  [busbooking] [main] [requestId=none] o.f.core.internal.command.DbMigrate - Migrating schema "public" to version "14 - enforce route identity"
+2026-12-21T14:52:04.624Z INFO  [busbooking] [main] [requestId=none] o.f.core.internal.command.DbMigrate - Migrating schema "public" to version "15 - normalize vehicles"
+2026-12-21T14:52:04.672Z INFO  [busbooking] [main] [requestId=none] o.f.core.internal.command.DbMigrate - Migrating schema "public" to version "16 - defer optional catalog indexes"
+2026-12-21T14:52:04.697Z INFO  [busbooking] [main] [requestId=none] o.f.core.internal.command.DbMigrate - Migrating schema "public" to version "17 - add phase2 query indexes"
+2026-12-21T14:52:04.783Z INFO  [busbooking] [main] [requestId=none] o.f.core.internal.command.DbMigrate - Migrating schema "public" to version "18 - add booking idempotency"
+2026-12-21T14:52:04.805Z INFO  [busbooking] [main] [requestId=none] o.f.core.internal.command.DbMigrate - Successfully applied 18 migrations to schema "public", now at version v18 (execution time 00:00.482s)
+2026-12-21T14:52:04.972Z INFO  [busbooking] [main] [requestId=none] org.hibernate.orm.jpa - HHH008540: Processing PersistenceUnitInfo [name: default]
+2026-12-21T14:52:05.080Z INFO  [busbooking] [main] [requestId=none] org.hibernate.orm.core - HHH000001: Hibernate ORM core version 7.2.24.Final
+2026-12-21T14:52:05.991Z INFO  [busbooking] [main] [requestId=none] o.s.o.j.p.SpringPersistenceUnitInfo - No LoadTimeWeaver setup: ignoring JPA class transformer
+2026-12-21T14:52:06.092Z INFO  [busbooking] [main] [requestId=none] o.hibernate.orm.connections.pooling - HHH10001005: Database info:
+	Database JDBC URL [jdbc:postgresql://127.0.0.1:5432/busbooking_bench]
+	Database driver: PostgreSQL JDBC Driver
+	Database dialect: PostgreSQLDialect
+	Database version: 16.16
+	Default catalog/schema: busbooking_bench/public
+	Autocommit mode: undefined/unknown
+	Isolation level: READ_COMMITTED [default READ_COMMITTED]
+	JDBC fetch size: none
+	Pool: DataSourceConnectionProvider
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+2026-12-21T14:52:07.376Z INFO  [busbooking] [main] [requestId=none] org.hibernate.orm.core - HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2026-12-21T14:52:07.428Z INFO  [busbooking] [main] [requestId=none] o.s.o.j.LocalContainerEntityManagerFactoryBean - Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-12-21T14:52:07.559Z INFO  [busbooking] [main] [requestId=none] o.s.d.j.r.q.QueryEnhancerFactories - Hibernate is in classpath; If applicable, HQL parser will be used.
+2026-12-21T14:52:12.731Z INFO  [busbooking] [main] [requestId=none] o.s.b.a.e.web.EndpointLinksResolver - Exposing 4 endpoints beneath base path '/actuator'
+2026-12-21T14:52:12.837Z INFO  [busbooking] [main] [requestId=none] o.a.coyote.http11.Http11NioProtocol - Starting ProtocolHandler ["http-nio-8085"]
+2026-12-21T14:52:12.861Z INFO  [busbooking] [main] [requestId=none] o.s.boot.tomcat.TomcatWebServer - Tomcat started on port 8085 (http) with context path '/'
+2026-12-21T14:52:12.883Z INFO  [busbooking] [main] [requestId=none] c.e.busbooking.BusBookingApplication - Started BusBookingApplication in 15.293 seconds (process running for 16.281)
+2026-12-21T14:52:13.722Z INFO  [busbooking] [http-nio-8085-exec-2] [requestId=none] o.a.c.c.C.[Tomcat].[localhost].[/] - Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-21T14:52:13.722Z INFO  [busbooking] [http-nio-8085-exec-2] [requestId=none] o.s.web.servlet.DispatcherServlet - Initializing Servlet 'dispatcherServlet'
+2026-12-21T14:52:13.725Z INFO  [busbooking] [http-nio-8085-exec-2] [requestId=none] o.s.web.servlet.DispatcherServlet - Completed initialization in 3 ms
+2026-12-21T15:08:56.553Z INFO  [busbooking] [SpringApplicationShutdownHook] [requestId=none] o.s.boot.tomcat.GracefulShutdown - Commencing graceful shutdown. Waiting for active requests to complete
+2026-12-21T15:08:56.560Z INFO  [busbooking] [tomcat-shutdown] [requestId=none] o.s.boot.tomcat.GracefulShutdown - Graceful shutdown complete
+2026-12-21T15:08:56.607Z INFO  [busbooking] [SpringApplicationShutdownHook] [requestId=none] o.s.o.j.LocalContainerEntityManagerFactoryBean - Closing JPA EntityManagerFactory for persistence unit 'default'
+2026-12-21T15:08:56.612Z INFO  [busbooking] [SpringApplicationShutdownHook] [requestId=none] com.zaxxer.hikari.HikariDataSource - HikariPool-1 - Shutdown initiated...
+2026-12-21T15:08:56.642Z INFO  [busbooking] [SpringApplicationShutdownHook] [requestId=none] com.zaxxer.hikari.HikariDataSource - HikariPool-1 - Shutdown completed.

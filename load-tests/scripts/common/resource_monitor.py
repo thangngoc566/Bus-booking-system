@@ -54,12 +54,10 @@ def classify_process(
     exe_name = Path(args[0]).name.lower() if args else ""
     joined_cmd = " ".join(part.lower() for part in args)
 
-    if java_pid is None and (proc_name.startswith("java") or exe_name.startswith("java")):
-        if (
-            "busbooking" in joined_cmd
-            or ".jar" in joined_cmd
-            or "com.example.busbooking" in joined_cmd
-        ):
+    if proc_name.startswith("java") or exe_name.startswith("java"):
+        if "busbooking" in joined_cmd or "com.example.busbooking" in joined_cmd:
+            return "java"
+        if java_pid is None and ".jar" in joined_cmd:
             return "java"
 
     if (

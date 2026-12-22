@@ -1,0 +1,110 @@
+{
+  "milestone": "m2",
+  "scenario": "scenario_3_last_seat_contention",
+  "run_name": "s3_contention_10seats_u50",
+  "users": 50,
+  "warmup_seconds": 10,
+  "measure_seconds": 60,
+  "canonical_source": "final_locust_stats_csv",
+  "aggregated": {
+    "type": "",
+    "name": "Aggregated",
+    "request_count": 26692,
+    "failure_count": 0,
+    "error_rate_percent": 0.0,
+    "rps": 451.556,
+    "failures_per_sec": 0.0,
+    "avg_ms": 8.5,
+    "min_ms": 2.71,
+    "max_ms": 103.31,
+    "p50_ms": 7.0,
+    "p95_ms": 20.0,
+    "p99_ms": 35.0,
+    "p999_ms": 69.0
+  },
+  "endpoints": [
+    {
+      "type": "POST",
+      "name": "POST /api/bookings [contention]",
+      "request_count": 26692,
+      "failure_count": 0,
+      "error_rate_percent": 0.0,
+      "rps": 451.556,
+      "failures_per_sec": 0.0,
+      "avg_ms": 8.5,
+      "min_ms": 2.71,
+      "max_ms": 103.31,
+      "p50_ms": 7.0,
+      "p95_ms": 20.0,
+      "p99_ms": 35.0,
+      "p999_ms": 69.0
+    }
+  ],
+  "csv_console_parity": {
+    "canonical_source": "final_locust_stats_csv",
+    "console_available": true,
+    "matched": true,
+    "request_delta": 0,
+    "failure_delta": 0,
+    "rps_delta": -0.004,
+    "csv_requests": 26692,
+    "console_requests": 26692,
+    "csv_rps": 451.556,
+    "console_rps": 451.56
+  },
+  "resource_summary": {
+    "phase": "measure",
+    "sample_count": 63,
+    "ram_unit": "MiB",
+    "groups": {
+      "java": {
+        "avg_cpu_percent": 96.54,
+        "max_cpu_percent": 256.7,
+        "avg_ram_mib": 916.85,
+        "max_ram_mib": 938.14
+      },
+      "postgres": {
+        "avg_cpu_percent": 28.27,
+        "max_cpu_percent": 36.8,
+        "avg_ram_mib": 654.44,
+        "max_ram_mib": 654.55
+      },
+      "redis": {
+        "avg_cpu_percent": 2.33,
+        "max_cpu_percent": 4.0,
+        "avg_ram_mib": 7.75,
+        "max_ram_mib": 7.9
+      },
+      "locust": {
+        "avg_cpu_percent": 71.35,
+        "max_cpu_percent": 126.4,
+        "avg_ram_mib": 95.07,
+        "max_ram_mib": 100.4
+      },
+      "total_stack": {
+        "avg_cpu_percent": 127.15,
+        "max_cpu_percent": 291.2,
+        "avg_ram_mib": 1579.04,
+        "max_ram_mib": 1600.52
+      }
+    },
+    "host": {
+      "avg_cpu_percent": 53.22,
+      "max_cpu_percent": 92.8,
+      "max_ram_used_mib": 2595.42
+    }
+  },
+  "seat_consistency": {
+    "trips_with_incorrect_seat_balance": 0,
+    "passed": true,
+    "sql_file": "/kaggle/working/harness/load-tests/scripts/common/seat_consistency.sql",
+    "sql_sha256": "bb3e5d714773419ddaf2b496d25b963fbd3b63fd9bf8833fdeddaf77eab6587a",
+    "output_file": "/kaggle/working/results/phase2/m2/s3_contention_10seats_u50_seat_consistency.txt"
+  },
+  "files": {
+    "stats_csv": "/kaggle/working/results/phase2/m2/s3_contention_10seats_u50_stats.csv",
+    "console_log": "/kaggle/working/results/phase2/m2/s3_contention_10seats_u50.console.log",
+    "resources_raw_csv": "/kaggle/working/results/phase2/m2/s3_contention_10seats_u50_resources_raw.csv",
+    "manifest_json": "/kaggle/working/results/phase2/m2/s3_contention_10seats_u50_manifest.json"
+  }
+}

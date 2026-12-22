@@ -14,6 +14,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+import common.benchmark_runner as benchmark_runner  # noqa: E402
 from common import (  # noqa: E402
     DEFAULT_SQL_PATH,
     build_locust_command,
@@ -187,6 +188,36 @@ class RunnerAndConsistencyTest(unittest.TestCase):
             self.assertEqual(manifest_data["execution"]["measure_seconds"], 60)
             self.assertEqual(manifest_data["execution"]["stats_source"], "final_locust_stats_csv")
             self.assertEqual(manifest_data["seat_consistency"]["trips_with_incorrect_seat_balance"], 0)
+
+    def test_benchmark_runner_cli_loads_config_verifies_psutil_pin_and_runs_step(self) -> None:
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            cfg_path = Path(tmp_dir) / "step.json"
+            cfg_path.write_text(
+                json.dumps({
+                    "milestone": "m2",
+                    "scenario": "scenario_1_baseline_read",
+                    "run_name": "cli_test",
+                    "locustfile": "load-tests/scripts/scenario_1_baseline_replay.py",
+                    "host": "http://127.0.0.1:8085",
+                    "output_dir": tmp_dir,
+                    "repo_root": str(REPO_ROOT),
+                    "users": 1,
+                    "spawn_rate": 1,
+                    "requirements_path": str(REPO_ROOT / "load-tests" / "requirements.txt"),
+                }),
+                encoding="utf-8",
+            )
+            fake_summary = {
+                "run_name": "cli_test",
+                "aggregated": {"rps": 10.0, "p95_ms": 5.0},
+                "files": {"summary_json": str(Path(tmp_dir) / "cli_test_summary.json")},
+            }
+            with patch.object(benchmark_runner, "run_benchmark_step", return_value=fake_summary) as mocked:
+                benchmark_runner.main(["--config", str(cfg_path)])
+            mocked.assert_called_once()
+            self.assertEqual(mocked.call_args.kwargs["run_name"], "cli_test")
 
 
 if __name__ == "__main__":

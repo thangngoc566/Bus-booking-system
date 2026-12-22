@@ -1,0 +1,46 @@
+[2026-12-21 15:31:37,599] 383c4f34485b/INFO/locust.main: Starting Locust 2.48.0
+[2026-12-21 15:31:37,599] 383c4f34485b/INFO/locust.main: Run time limit set to 60 seconds
+[2026-12-21 15:31:37,600] 383c4f34485b/INFO/locust.runners: Ramping to 40 users at a rate of 10.00 per second
+[2026-12-21 15:31:40,802] 383c4f34485b/INFO/locust.runners: All users spawned: {"ReadSaturationUser": 40} (40 total users)
+[2026-12-21 15:32:36,698] 383c4f34485b/INFO/locust.main: --run-time limit reached, shutting down
+[2026-12-21 15:32:38,594] 383c4f34485b/INFO/locust.main: Shutting down (exit code 0)
+Type     Name                                                                          # reqs      # fails |    Avg     Min     Max    Med |   req/s  failures/s
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+GET      GET /api/locations                                                               164     0(0.00%) |    683       7    3061    430 |    2.69        0.00
+GET      GET /api/trips                                                                   182     0(0.00%) |   3136    1131    5324   3100 |    2.98        0.00
+GET      GET /api/trips/{id}                                                              551     0(0.00%) |    707       3    3062    480 |    9.03        0.00
+GET      GET /api/trips?filtered                                                          947     0(0.00%) |    820      16    3572    620 |   15.53        0.00
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+         Aggregated                                                                      1844     0(0.00%) |   1003       3    5324    640 |   30.23        0.00
+
+Response time percentiles (approximated)
+Type     Name                                                                                  50%    66%    75%    80%    90%    95%    98%    99%  99.9% 99.99%   100% # reqs
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+GET      GET /api/locations                                                                    430    820    950   1100   1600   2300   2600   2800   3061   3061   3061    164
+GET      GET /api/trips                                                                       3100   3600   3800   4000   4400   4800   5200   5200   5300   5300   5300    182
+GET      GET /api/trips/{id}                                                                   480    800   1100   1300   1600   2100   2300   2600   3062   3062   3062    551
+GET      GET /api/trips?filtered                                                               620    920   1300   1400   1700   2300   2600   2800   3572   3572   3572    947
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+         Aggregated                                                                            640   1100   1400   1600   2500   3100   4000   4400   5200   5300   5300   1844
+
+Traceback (most recent call last):
+  File "src/gevent/greenlet.py", line 912, in gevent._gevent_cgreenlet.Greenlet.run
+  File "/usr/local/lib/python3.13/dist-packages/locust/stats.py", line 1176, in stats_writer
+    self._write_data_rows(now)
+    ~~~~~~~~~~~~~~~~~~~~~^^^^^
+  File "/usr/local/lib/python3.13/dist-packages/locust/stats.py", line 1190, in _write_data_rows
+    self.requests_csv_filehandle.seek(self.requests_csv_data_start)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: I/O operation on closed file.
+2026-12-21T15:32:38Z <Greenlet at 0x7d07b6beb420: <bound method StatsCSVFileWriter.stats_writer of <locust.stats.StatsCSVFileWriter object at 0x7d07b6a14830>>> failed with ValueError
+
+[2026-12-21 15:32:38,599] 383c4f34485b/CRITICAL/locust.main: Unhandled exception in greenlet: <Greenlet at 0x7d07b6beb420: <bound method StatsCSVFileWriter.stats_writer of <locust.stats.StatsCSVFileWriter object at 0x7d07b6a14830>>>
+Traceback (most recent call last):
+  File "src/gevent/greenlet.py", line 912, in gevent._gevent_cgreenlet.Greenlet.run
+  File "/usr/local/lib/python3.13/dist-packages/locust/stats.py", line 1176, in stats_writer
+    self._write_data_rows(now)
+    ^^^^^^^
+  File "/usr/local/lib/python3.13/dist-packages/locust/stats.py", line 1190, in _write_data_rows
+    self.requests_csv_filehandle.seek(self.requests_csv_data_start)
+    ^^^^^^^^^^^^^^^
+ValueError: I/O operation on closed file.

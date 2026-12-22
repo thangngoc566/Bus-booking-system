@@ -1,0 +1,33 @@
+[2026-12-21 15:07:54,389] 383c4f34485b/INFO/locust.main: Starting Locust 2.48.0
+[2026-12-21 15:07:54,390] 383c4f34485b/INFO/locust.main: Run time limit set to 60 seconds
+[2026-12-21 15:07:54,391] 383c4f34485b/INFO/locust.runners: Ramping to 40 users at a rate of 10.00 per second
+[2026-12-21 15:07:57,396] 383c4f34485b/INFO/locust.runners: All users spawned: {"MixedWorkloadUser": 40} (40 total users)
+[2026-12-21 15:08:53,456] 383c4f34485b/INFO/locust.main: --run-time limit reached, shutting down
+[2026-12-21 15:08:53,507] 383c4f34485b/INFO/locust.main: Shutting down (exit code 0)
+Type     Name                                                                          # reqs      # fails |    Avg     Min     Max    Med |   req/s  failures/s
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+DELETE   DELETE /api/bookings/{id}                                                        427     0(0.00%) |      8       5      15      8 |    7.22        0.00
+GET      GET /api/locations                                                               586     0(0.00%) |      3       2      19      3 |    9.91        0.00
+GET      GET /api/trips/{id}                                                             2213     0(0.00%) |      3       1      41      3 |   37.44        0.00
+GET      GET /api/trips?filtered                                                         5086     0(0.00%) |      6       2      49      6 |   86.05        0.00
+GET      GET /api/users/me/bookings                                                      1127     0(0.00%) |      4       2      46      4 |   19.07        0.00
+POST     POST /api/bookings                                                              1270     0(0.00%) |      7       4      54      7 |   21.49        0.00
+POST     POST /api/bookings [idempotency-first]                                           441     0(0.00%) |      7       4      16      7 |    7.46        0.00
+POST     POST /api/bookings [idempotency-replay]                                          441     0(0.00%) |      4       2      10      4 |    7.46        0.00
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+         Aggregated                                                                     11591     0(0.00%) |      5       1      54      5 |  196.10        0.00
+
+Response time percentiles (approximated)
+Type     Name                                                                                  50%    66%    75%    80%    90%    95%    98%    99%  99.9% 99.99%   100% # reqs
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+DELETE   DELETE /api/bookings/{id}                                                               8      8      9      9     10     11     12     13     15     15     15    427
+GET      GET /api/locations                                                                      3      3      4      4      5      5      7      7     19     19     19    586
+GET      GET /api/trips/{id}                                                                     3      3      4      4      5      6      7      9     24     41     41   2213
+GET      GET /api/trips?filtered                                                                 6      7      7      7      9     10     11     13     23     49     49   5086
+GET      GET /api/users/me/bookings                                                              4      5      5      5      6      7      9     10     24     46     46   1127
+POST     POST /api/bookings                                                                      7      7      8      8      9     10     12     13     35     54     54   1270
+POST     POST /api/bookings [idempotency-first]                                                  7      7      8      8      9     10     12     13     16     16     16    441
+POST     POST /api/bookings [idempotency-replay]                                                 4      4      5      5      6      7      7      8     10     10     10    441
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+         Aggregated                                                                              5      6      7      7      8      9     11     12     24     49     54  11591
+

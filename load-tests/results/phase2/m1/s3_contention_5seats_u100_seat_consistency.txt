@@ -1,0 +1,5 @@
+timestamp_utc: 2026-12-21T15:07:19.784035+00:00
+sql_file: /kaggle/working/harness/load-tests/scripts/common/seat_consistency.sql
+sql_sha256: bb3e5d714773419ddaf2b496d25b963fbd3b63fd9bf8833fdeddaf77eab6587a
+Trips with incorrect seat balance: 0
+status: PASS

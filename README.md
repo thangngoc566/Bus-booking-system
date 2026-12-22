@@ -124,7 +124,11 @@ Chi tiết kỹ thuật từng mảng nằm ở [docs/07-db-performance.md](docs
   - Chạy bộ unit test & `@WebMvcTest` không cần DB: `.\mvnw.cmd test "-Dtest=!*IntegrationTest,!*IT,!*HttpTest"`
   - Chạy toàn bộ test tích hợp với PostgreSQL 16 + Redis 7 (được chạy tự động trên **GitHub Actions CI**): `./mvnw -B test`
 - **Kiểm thử tải & Python harness:** Chạy `python -m unittest discover -s load-tests/scripts/tests -v` và xem hướng dẫn chạy 3 mốc Kaggle CPU tại [load-tests/README.md](load-tests/README.md).
-- **Baseline Pha 1 (tham chiếu):** tại 20 virtual users, GET ghi **2.834 req / 48,01 RPS** (CSV) vs **2.864 / 48,05 RPS** (console); POST ghi **2.789 req / 47,21 RPS** (CSV) vs **2.816 / 47,16 RPS** (console), 0 lỗi, Java CPU POST 83,02%. Chi tiết các bước khắc phục hạn chế Pha 1 và giao thức đo M0/M1/M2 xem tại [báo cáo kiểm thử tải](load-tests/README.md).
+- **Kiểm thử tải Pha 2 thực đo trên Kaggle CPU (`M0 -> M1 -> M2`, 20.000 trips / 50.000 bookings):**
+  - Read Saturation 60 users: **29,32 RPS (M0) → 550,08 RPS (M1, DB/SQL A) → 669,82 RPS (M2, +Redis B)** — tăng **22,85×**, độ trễ `p95` giảm **99,0%** (`4.100 ms → 40 ms`), PostgreSQL CPU giảm **31×** (`119,92% → 3,86%`), Redis cache hit ratio `94,6%–99,98%`.
+  - Contention & Idempotency: `0` trip sai lệch cân bằng ghế trên toàn bộ kịch bản ghi, `429/429` replay khớp `Idempotency-Replayed: true`, Spike `429 RATE_LIMITED` chặn `161` request vượt ngưỡng.
+  - Xem chi tiết số liệu & biểu đồ tại [báo cáo kiểm thử tải](load-tests/README.md) và [comparison_report.md](load-tests/results/phase2/comparison_report.md).
+- **Baseline Pha 1 (tham chiếu cũ trên 5 trips):** GET 20u **48,01 RPS**, POST 20u **47,21 RPS** (Java CPU POST 83,02%).
 
 ## 6. Tài liệu chi tiết (Pha 1 & Pha 2)
 
@@ -150,7 +154,7 @@ Chi tiết kỹ thuật từng mảng nằm ở [docs/07-db-performance.md](docs
 |---|---|---|
 | **A** | PostgreSQL (`V17`/`V18`), phân trang domain, `EXPLAIN ANALYZE`, Atomic booking, HikariCP/`lock_timeout`, `docs/07-db-performance.md` | **Đã hoàn tất & merge vào `main`** (PR #16, #20, #21) |
 | **B** | Redis Cache-Aside Decorator (`cache/`), `SingleFlightCoalescer`, `RedisFailureCircuit`, `CurrentUserLoader` cache, `RedisAuthRequestRateLimiter` + `booking-limit`, fallback & `docs/08-redis-cache.md` | **Đã hoàn tất & merge vào `main`** (PR #17, #18, #19, #22, #24) |
-| **C** | Actuator/Prometheus, `X-Request-ID`/MDC/masking, Dockerfile/Compose, GitHub Actions CI + Dependabot, 5 bộ test bảo mật, harness Locust + notebook Kaggle 3 mốc, `docs/09-ops-and-cicd.md`, `docs/openapi.json`, `README.md` | **Hoàn tất mã nguồn, test & hạ tầng CI/Load-test; sẵn sàng chạy thực nghiệm Kaggle CPU `M0 -> M1 -> M2`** |
+| **C** | Actuator/Prometheus, `X-Request-ID`/MDC/masking, Dockerfile/Compose, GitHub Actions CI + Dependabot, 5 bộ test bảo mật, benchmark Kaggle 3 mốc `M0 -> M1 -> M2`, `docs/09-ops-and-cicd.md`, `docs/openapi.json`, `README.md` | **Đã hoàn tất 100% mã nguồn, CI, test bảo mật & thực nghiệm Kaggle CPU `M0 -> M1 -> M2`** |
 
 ### Checklist chi tiết theo phân công
 
@@ -170,4 +174,4 @@ Chi tiết kỹ thuật từng mảng nằm ở [docs/07-db-performance.md](docs
   - [x] Bộ kiểm thử tải 4 kịch bản Locust, `resource_monitor.py` đa tiến trình (`psutil==7.2.2`), `seat_consistency.py`, `prometheus_snapshot.py`, `chart_generator.py`, `report_compiler.py` và notebook Kaggle [`busbooking-kaggle-phase2-benchmark.ipynb`](load-tests/notebook/busbooking-kaggle-phase2-benchmark.ipynb).
   - [x] Mở rộng kiểm thử bảo mật tự động (JWT, OTP, Actuator, ma trận RBAC + CORS headers, Rate Limit + Redis fail-open/closed).
   - [x] Hoàn tất `docs/09-ops-and-cicd.md`, cập nhật `load-tests/README.md`, `docs/openapi.json` và tổng hợp `README.md`.
-  - [ ] Thực thi 3 phiên Kaggle CPU (`M0`, `M1`, `M2`) trên [`busbooking-kaggle-phase2-benchmark.ipynb`](load-tests/notebook/busbooking-kaggle-phase2-benchmark.ipynb) và chạy `report_compiler.py` để điền số liệu thực đo vào `load-tests/README.md`.
+  - [x] Hoàn tất chạy 3 mốc Kaggle CPU (`M0`, `M1`, `M2`) trên [`busbooking-kaggle-phase2-benchmark.ipynb`](load-tests/notebook/busbooking-kaggle-phase2-benchmark.ipynb), lưu artifact vào [`load-tests/results/phase2/`](load-tests/results/phase2/comparison_report.md) và cập nhật bảng/biểu đồ vào [`load-tests/README.md`](load-tests/README.md).

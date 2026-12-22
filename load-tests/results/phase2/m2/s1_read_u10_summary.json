@@ -1,0 +1,120 @@
+{
+  "milestone": "m2",
+  "scenario": "scenario_1_baseline_read",
+  "run_name": "s1_read_u10",
+  "users": 10,
+  "warmup_seconds": 20,
+  "measure_seconds": 60,
+  "canonical_source": "final_locust_stats_csv",
+  "aggregated": {
+    "type": "",
+    "name": "Aggregated",
+    "request_count": 1445,
+    "failure_count": 0,
+    "error_rate_percent": 0.0,
+    "rps": 24.4822,
+    "failures_per_sec": 0.0,
+    "avg_ms": 3.67,
+    "min_ms": 2.34,
+    "max_ms": 42.6,
+    "p50_ms": 4.0,
+    "p95_ms": 5.0,
+    "p99_ms": 7.0,
+    "p999_ms": 22.0
+  },
+  "endpoints": [
+    {
+      "type": "GET",
+      "name": "GET /api/trips",
+      "request_count": 1077,
+      "failure_count": 0,
+      "error_rate_percent": 0.0,
+      "rps": 18.2473,
+      "failures_per_sec": 0.0,
+      "avg_ms": 3.83,
+      "min_ms": 2.61,
+      "max_ms": 42.6,
+      "p50_ms": 4.0,
+      "p95_ms": 5.0,
+      "p99_ms": 6.0,
+      "p999_ms": 22.0
+    },
+    {
+      "type": "GET",
+      "name": "GET /api/trips/{id}",
+      "request_count": 368,
+      "failure_count": 0,
+      "error_rate_percent": 0.0,
+      "rps": 6.2349,
+      "failures_per_sec": 0.0,
+      "avg_ms": 3.22,
+      "min_ms": 2.34,
+      "max_ms": 15.12,
+      "p50_ms": 3.0,
+      "p95_ms": 4.0,
+      "p99_ms": 7.0,
+      "p999_ms": 15.0
+    }
+  ],
+  "csv_console_parity": {
+    "canonical_source": "final_locust_stats_csv",
+    "console_available": true,
+    "matched": true,
+    "request_delta": 0,
+    "failure_delta": 0,
+    "rps_delta": 0.0022,
+    "csv_requests": 1445,
+    "console_requests": 1445,
+    "csv_rps": 24.4822,
+    "console_rps": 24.48
+  },
+  "resource_summary": {
+    "phase": "measure",
+    "sample_count": 62,
+    "ram_unit": "MiB",
+    "groups": {
+      "java": {
+        "avg_cpu_percent": 10.97,
+        "max_cpu_percent": 47.8,
+        "avg_ram_mib": 786.16,
+        "max_ram_mib": 789.55
+      },
+      "postgres": {
+        "avg_cpu_percent": 0.1,
+        "max_cpu_percent": 2.0,
+        "avg_ram_mib": 270.11,
+        "max_ram_mib": 277.47
+      },
+      "redis": {
+        "avg_cpu_percent": 0.44,
+        "max_cpu_percent": 2.0,
+        "avg_ram_mib": 7.45,
+        "max_ram_mib": 7.45
+      },
+      "locust": {
+        "avg_cpu_percent": 8.01,
+        "max_cpu_percent": 122.4,
+        "avg_ram_mib": 95.1,
+        "max_ram_mib": 98.82
+      },
+      "total_stack": {
+        "avg_cpu_percent": 11.5,
+        "max_cpu_percent": 48.8,
+        "avg_ram_mib": 1063.72,
+        "max_ram_mib": 1072.2
+      }
+    },
+    "host": {
+      "avg_cpu_percent": 6.31,
+      "max_cpu_percent": 31.4,
+      "max_ram_used_mib": 2373.39
+    }
+  },
+  "seat_consistency": null,
+  "files": {
+    "stats_csv": "/kaggle/working/results/phase2/m2/s1_read_u10_stats.csv",
+    "console_log": "/kaggle/working/results/phase2/m2/s1_read_u10.console.log",
+    "resources_raw_csv": "/kaggle/working/results/phase2/m2/s1_read_u10_resources_raw.csv",
+    "manifest_json": "/kaggle/working/results/phase2/m2/s1_read_u10_manifest.json"
+  }
+}

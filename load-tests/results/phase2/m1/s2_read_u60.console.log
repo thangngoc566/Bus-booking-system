@@ -1,0 +1,27 @@
+[2026-12-21 15:03:32,203] 383c4f34485b/INFO/locust.main: Starting Locust 2.48.0
+[2026-12-21 15:03:32,204] 383c4f34485b/INFO/locust.main: Run time limit set to 60 seconds
+[2026-12-21 15:03:32,205] 383c4f34485b/INFO/locust.runners: Ramping to 60 users at a rate of 10.00 per second
+[2026-12-21 15:03:37,237] 383c4f34485b/INFO/locust.runners: All users spawned: {"ReadSaturationUser": 60} (60 total users)
+[2026-12-21 15:03:52,217] 383c4f34485b/WARNING/root: CPU usage above 90%! This may constrain your throughput and may even give inconsistent response time measurements! See https://docs.locust.io/en/stable/running-distributed.html for how to distribute the load over multiple CPU cores or machines
+[2026-12-21 15:04:31,284] 383c4f34485b/INFO/locust.main: --run-time limit reached, shutting down
+[2026-12-21 15:04:31,398] 383c4f34485b/WARNING/locust.runners: CPU usage was too high at some point during the test! See https://docs.locust.io/en/stable/running-distributed.html for how to distribute the load over multiple CPU cores or machines
+[2026-12-21 15:04:31,398] 383c4f34485b/INFO/locust.main: Shutting down (exit code 0)
+Type     Name                                                                          # reqs      # fails |    Avg     Min     Max    Med |   req/s  failures/s
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+GET      GET /api/locations                                                              3287     0(0.00%) |     42       2     114     43 |   55.53        0.00
+GET      GET /api/trips                                                                  3268     0(0.00%) |     56       9     138     56 |   55.21        0.00
+GET      GET /api/trips/{id}                                                             9677     0(0.00%) |     41       2     115     43 |  163.48        0.00
+GET      GET /api/trips?filtered                                                        16329     0(0.00%) |     45       2     115     46 |  275.86        0.00
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+         Aggregated                                                                     32561     0(0.00%) |     45       2     138     45 |  550.08        0.00
+
+Response time percentiles (approximated)
+Type     Name                                                                                  50%    66%    75%    80%    90%    95%    98%    99%  99.9% 99.99%   100% # reqs
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+GET      GET /api/locations                                                                     43     47     49     51     55     59     67     75    110    110    110   3287
+GET      GET /api/trips                                                                         56     61     64     67     74     81     90     98    120    138    138   3268
+GET      GET /api/trips/{id}                                                                    43     47     49     51     55     59     66     71     93    115    115   9677
+GET      GET /api/trips?filtered                                                                46     49     52     53     58     63     70     76     99    110    115  16329
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+         Aggregated                                                                             45     49     52     54     59     65     74     81    110    120    138  32561
+

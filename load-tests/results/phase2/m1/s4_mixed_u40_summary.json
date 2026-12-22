@@ -1,0 +1,222 @@
+{
+  "milestone": "m1",
+  "scenario": "scenario_4_mixed_workload",
+  "run_name": "s4_mixed_u40",
+  "users": 40,
+  "warmup_seconds": 20,
+  "measure_seconds": 60,
+  "canonical_source": "final_locust_stats_csv",
+  "aggregated": {
+    "type": "",
+    "name": "Aggregated",
+    "request_count": 11591,
+    "failure_count": 0,
+    "error_rate_percent": 0.0,
+    "rps": 196.0981,
+    "failures_per_sec": 0.0,
+    "avg_ms": 5.48,
+    "min_ms": 1.99,
+    "max_ms": 54.91,
+    "p50_ms": 5.0,
+    "p95_ms": 9.0,
+    "p99_ms": 12.0,
+    "p999_ms": 24.0
+  },
+  "endpoints": [
+    {
+      "type": "DELETE",
+      "name": "DELETE /api/bookings/{id}",
+      "request_count": 427,
+      "failure_count": 0,
+      "error_rate_percent": 0.0,
+      "rps": 7.224,
+      "failures_per_sec": 0.0,
+      "avg_ms": 8.18,
+      "min_ms": 5.69,
+      "max_ms": 15.14,
+      "p50_ms": 8.0,
+      "p95_ms": 11.0,
+      "p99_ms": 13.0,
+      "p999_ms": 15.0
+    },
+    {
+      "type": "GET",
+      "name": "GET /api/locations",
+      "request_count": 586,
+      "failure_count": 0,
+      "error_rate_percent": 0.0,
+      "rps": 9.914,
+      "failures_per_sec": 0.0,
+      "avg_ms": 3.24,
+      "min_ms": 2.06,
+      "max_ms": 19.28,
+      "p50_ms": 3.0,
+      "p95_ms": 5.0,
+      "p99_ms": 7.0,
+      "p999_ms": 19.0
+    },
+    {
+      "type": "GET",
+      "name": "GET /api/trips/{id}",
+      "request_count": 2213,
+      "failure_count": 0,
+      "error_rate_percent": 0.0,
+      "rps": 37.4398,
+      "failures_per_sec": 0.0,
+      "avg_ms": 3.39,
+      "min_ms": 1.99,
+      "max_ms": 41.46,
+      "p50_ms": 3.0,
+      "p95_ms": 6.0,
+      "p99_ms": 9.0,
+      "p999_ms": 24.0
+    },
+    {
+      "type": "GET",
+      "name": "GET /api/trips?filtered",
+      "request_count": 5086,
+      "failure_count": 0,
+      "error_rate_percent": 0.0,
+      "rps": 86.0456,
+      "failures_per_sec": 0.0,
+      "avg_ms": 6.16,
+      "min_ms": 2.63,
+      "max_ms": 49.29,
+      "p50_ms": 6.0,
+      "p95_ms": 10.0,
+      "p99_ms": 13.0,
+      "p999_ms": 23.0
+    },
+    {
+      "type": "GET",
+      "name": "GET /api/users/me/bookings",
+      "request_count": 1127,
+      "failure_count": 0,
+      "error_rate_percent": 0.0,
+      "rps": 19.0667,
+      "failures_per_sec": 0.0,
+      "avg_ms": 4.72,
+      "min_ms": 2.94,
+      "max_ms": 46.71,
+      "p50_ms": 4.0,
+      "p95_ms": 7.0,
+      "p99_ms": 10.0,
+      "p999_ms": 24.0
+    },
+    {
+      "type": "POST",
+      "name": "POST /api/bookings",
+      "request_count": 1270,
+      "failure_count": 0,
+      "error_rate_percent": 0.0,
+      "rps": 21.486,
+      "failures_per_sec": 0.0,
+      "avg_ms": 7.12,
+      "min_ms": 4.71,
+      "max_ms": 54.91,
+      "p50_ms": 7.0,
+      "p95_ms": 10.0,
+      "p99_ms": 13.0,
+      "p999_ms": 35.0
+    },
+    {
+      "type": "POST",
+      "name": "POST /api/bookings [idempotency-first]",
+      "request_count": 441,
+      "failure_count": 0,
+      "error_rate_percent": 0.0,
+      "rps": 7.4609,
+      "failures_per_sec": 0.0,
+      "avg_ms": 7.03,
+      "min_ms": 4.87,
+      "max_ms": 16.79,
+      "p50_ms": 7.0,
+      "p95_ms": 10.0,
+      "p99_ms": 13.0,
+      "p999_ms": 16.0
+    },
+    {
+      "type": "POST",
+      "name": "POST /api/bookings [idempotency-replay]",
+      "request_count": 441,
+      "failure_count": 0,
+      "error_rate_percent": 0.0,
+      "rps": 7.4609,
+      "failures_per_sec": 0.0,
+      "avg_ms": 4.01,
+      "min_ms": 2.58,
+      "max_ms": 10.31,
+      "p50_ms": 4.0,
+      "p95_ms": 7.0,
+      "p99_ms": 8.0,
+      "p999_ms": 10.0
+    }
+  ],
+  "csv_console_parity": {
+    "canonical_source": "final_locust_stats_csv",
+    "console_available": true,
+    "matched": true,
+    "request_delta": 0,
+    "failure_delta": 0,
+    "rps_delta": -0.0019,
+    "csv_requests": 11591,
+    "console_requests": 11591,
+    "csv_rps": 196.0981,
+    "console_rps": 196.1
+  },
+  "resource_summary": {
+    "phase": "measure",
+    "sample_count": 63,
+    "ram_unit": "MiB",
+    "groups": {
+      "java": {
+        "avg_cpu_percent": 31.05,
+        "max_cpu_percent": 43.7,
+        "avg_ram_mib": 966.03,
+        "max_ram_mib": 966.21
+      },
+      "postgres": {
+        "avg_cpu_percent": 26.98,
+        "max_cpu_percent": 47.8,
+        "avg_ram_mib": 848.11,
+        "max_ram_mib": 851.06
+      },
+      "redis": {
+        "avg_cpu_percent": 0.0,
+        "max_cpu_percent": 0.0,
+        "avg_ram_mib": 0.0,
+        "max_ram_mib": 0.0
+      },
+      "locust": {
+        "avg_cpu_percent": 34.83,
+        "max_cpu_percent": 113.2,
+        "avg_ram_mib": 95.33,
+        "max_ram_mib": 100.26
+      },
+      "total_stack": {
+        "avg_cpu_percent": 58.03,
+        "max_cpu_percent": 85.5,
+        "avg_ram_mib": 1814.14,
+        "max_ram_mib": 1817.27
+      }
+    },
+    "host": {
+      "avg_cpu_percent": 25.96,
+      "max_cpu_percent": 43.6,
+      "max_ram_used_mib": 2744.54
+    }
+  },
+  "seat_consistency": {
+    "trips_with_incorrect_seat_balance": 0,
+    "passed": true,
+    "sql_file": "/kaggle/working/harness/load-tests/scripts/common/seat_consistency.sql",
+    "sql_sha256": "bb3e5d714773419ddaf2b496d25b963fbd3b63fd9bf8833fdeddaf77eab6587a",
+    "output_file": "/kaggle/working/results/phase2/m1/s4_mixed_u40_seat_consistency.txt"
+  },
+  "files": {
+    "stats_csv": "/kaggle/working/results/phase2/m1/s4_mixed_u40_stats.csv",
+    "console_log": "/kaggle/working/results/phase2/m1/s4_mixed_u40.console.log",
+    "resources_raw_csv": "/kaggle/working/results/phase2/m1/s4_mixed_u40_resources_raw.csv",
+    "manifest_json": "/kaggle/working/results/phase2/m1/s4_mixed_u40_manifest.json"
+  }
+}

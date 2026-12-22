@@ -1,0 +1,21 @@
+[2026-12-21 15:36:01,374] 383c4f34485b/INFO/locust.main: Starting Locust 2.48.0
+[2026-12-21 15:36:01,375] 383c4f34485b/INFO/locust.main: Run time limit set to 60 seconds
+[2026-12-21 15:36:01,376] 383c4f34485b/INFO/locust.runners: Ramping to 100 users at a rate of 25.00 per second
+[2026-12-21 15:36:04,392] 383c4f34485b/INFO/locust.runners: All users spawned: {"LastSeatContentionUser": 100} (100 total users)
+[2026-12-21 15:36:21,389] 383c4f34485b/WARNING/root: CPU usage above 90%! This may constrain your throughput and may even give inconsistent response time measurements! See https://docs.locust.io/en/stable/running-distributed.html for how to distribute the load over multiple CPU cores or machines
+[2026-12-21 15:37:00,444] 383c4f34485b/INFO/locust.main: --run-time limit reached, shutting down
+[2026-12-21 15:37:00,540] 383c4f34485b/WARNING/locust.runners: CPU usage was too high at some point during the test! See https://docs.locust.io/en/stable/running-distributed.html for how to distribute the load over multiple CPU cores or machines
+[2026-12-21 15:37:00,541] 383c4f34485b/INFO/locust.main: Shutting down (exit code 0)
+Type     Name                                                                          # reqs      # fails |    Avg     Min     Max    Med |   req/s  failures/s
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+POST     POST /api/bookings [contention]                                                37200     0(0.00%) |     45       2     142     45 |  628.77        0.00
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+         Aggregated                                                                     37200     0(0.00%) |     45       2     142     45 |  628.77        0.00
+
+Response time percentiles (approximated)
+Type     Name                                                                                  50%    66%    75%    80%    90%    95%    98%    99%  99.9% 99.99%   100% # reqs
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+POST     POST /api/bookings [contention]                                                        45     48     50     52     57     64     79     89    110    140    140  37200
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+         Aggregated                                                                             45     48     50     52     57     64     79     89    110    140    140  37200
+

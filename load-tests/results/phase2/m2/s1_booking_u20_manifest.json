@@ -1,0 +1,128 @@
+{
+  "schema_version": "phase2-v1",
+  "timestamp_utc": "2026-12-21T14:38:28.400797+00:00",
+  "milestone": "m2",
+  "scenario": "scenario_1_baseline_booking",
+  "git": {
+    "commit": "d59de4603f039227ad03676105d8ec3f0ce71fb5",
+    "short_commit": "d59de46",
+    "branch": "feature/phase2-c-final",
+    "dirty": true
+  },
+  "runtime_versions": {
+    "python_version": "3.13.18",
+    "psutil_version": "7.2.2",
+    "locust_version": "2.48.0",
+    "java_version": "openjdk version \"21.0.12.1\" 2026-08-18",
+    "postgres_client_version": "psql (PostgreSQL) 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1)",
+    "redis_server_version": "Redis server v=7.0.15 sha=00000000:0 malloc=jemalloc-5.3.0 bits=64 build=9d5b9ad0902a17d6",
+    "psutil_pin": {
+      "expected_version": "7.2.2",
+      "actual_version": "7.2.2",
+      "matched": true
+    }
+  },
+  "hardware": {
+    "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+    "cpu_model": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+    "logical_cpus": 4,
+    "physical_cpus": 2,
+    "ram_total_mib": 32098.92,
+    "ram_total_gb": 31.35
+  },
+  "execution": {
+    "warmup_seconds": 20,
+    "measure_seconds": 60,
+    "virtual_users": 20,
+    "spawn_rate": 5,
+    "stats_source": "final_locust_stats_csv"
+  },
+  "artifacts": {
+    "locustfile": {
+      "filename": "scenario_1_baseline_replay.py",
+      "path": "load-tests/scripts/scenario_1_baseline_replay.py",
+      "exists": true,
+      "size_bytes": 4952,
+      "sha256": "e2d45a4d4cd4c04e927ec0becd8a011cadec70a0cad2a2ce7b368d08412ce8a2"
+    },
+    "target_jar": {
+      "filename": "busbooking-0.0.1-SNAPSHOT.jar",
+      "path": "/kaggle/working/Bus-booking-system/target/busbooking-0.0.1-SNAPSHOT.jar",
+      "exists": true,
+      "size_bytes": 82641469,
+      "sha256": "8a100a79f0a2c4e7078901fe82e1c5b80c05abf346897187d594f190afbb2868"
+    },
+    "seed_sql": {
+      "filename": "busbooking_seed_large.sql",
+      "path": "load-tests/datasets/busbooking_seed_large.sql",
+      "exists": true,
+      "size_bytes": 18867,
+      "sha256": "b6ab7d3ef39395c20f617449a04bab42b2bfb2a98052de282409907d9aaccf32"
+    }
+  },
+  "resource_summary": {
+    "phase": "measure",
+    "sample_count": 63,
+    "ram_unit": "MiB",
+    "groups": {
+      "java": {
+        "avg_cpu_percent": 26.23,
+        "max_cpu_percent": 94.5,
+        "avg_ram_mib": 819.44,
+        "max_ram_mib": 833.24
+      },
+      "postgres": {
+        "avg_cpu_percent": 3.98,
+        "max_cpu_percent": 9.0,
+        "avg_ram_mib": 372.19,
+        "max_ram_mib": 382.74
+      },
+      "redis": {
+        "avg_cpu_percent": 0.95,
+        "max_cpu_percent": 2.0,
+        "avg_ram_mib": 7.47,
+        "max_ram_mib": 7.47
+      },
+      "locust": {
+        "avg_cpu_percent": 12.83,
+        "max_cpu_percent": 117.5,
+        "avg_ram_mib": 93.7,
+        "max_ram_mib": 98.78
+      },
+      "total_stack": {
+        "avg_cpu_percent": 31.17,
+        "max_cpu_percent": 103.5,
+        "avg_ram_mib": 1199.1,
+        "max_ram_mib": 1221.77
+      }
+    },
+    "host": {
+      "avg_cpu_percent": 13.08,
+      "max_cpu_percent": 33.7,
+      "max_ram_used_mib": 2452.15
+    }
+  },
+  "seat_consistency": {
+    "trips_with_incorrect_seat_balance": 0,
+    "passed": true,
+    "sql_file": "/kaggle/working/harness/load-tests/scripts/common/seat_consistency.sql",
+    "sql_sha256": "bb3e5d714773419ddaf2b496d25b963fbd3b63fd9bf8833fdeddaf77eab6587a",
+    "output_file": "/kaggle/working/results/phase2/m2/s1_booking_u20_seat_consistency.txt"
+  },
+  "extra": {
+    "run_name": "s1_booking_u20",
+    "stop_timeout_seconds": 15,
+    "csv_console_parity": {
+      "canonical_source": "final_locust_stats_csv",
+      "console_available": true,
+      "matched": true,
+      "request_delta": 0,
+      "failure_delta": 0,
+      "rps_delta": -0.0045,
+      "csv_requests": 2849,
+      "console_requests": 2849,
+      "csv_rps": 48.2355,
+      "console_rps": 48.24
+    }
+  }
+}

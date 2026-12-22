@@ -1,0 +1,20 @@
+{
+  "available": true,
+  "url": "http://127.0.0.1:8085/actuator/prometheus",
+  "status_code": 200,
+  "metrics": {
+    "cache": {},
+    "ratelimit": {},
+    "hikaricp": {
+      "active": 0.0,
+      "idle": 12.0,
+      "pending": 0.0,
+      "max": 12.0,
+      "timeout_total": 0.0
+    },
+    "http": {
+      "requests_total": 85209.0,
+      "duration_sum_seconds": 623.054076
+    }
+  }
+}
